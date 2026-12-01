@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { jobsApi } from '../../api/jobs';
+import { USE_MOCK } from '../../api/client';
 import { workersApi } from '../../api/workers';
 import LocationMap from '../../components/map/LocationMap';
 import { useToast } from '../../context/ToastContext';
@@ -120,7 +121,7 @@ export default function PostJob() {
                   : <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-500">No available workers found within {radiusKm} km. Increase the search radius or post the job for automatic matching.</p>}
           {matchingWorkers.length > 0 && <p className="mt-3 text-xs text-slate-400">{selectedIds.length} of {form.workers} workers selected. Unselected positions can still be matched after posting.</p>}
           {mapMarkers.length > 0 && <div className="mt-4"><LocationMap value={hasLocation ? form.location : null} markers={mapMarkers} route={selectedWorkers.length > 0} height={260}/></div>}
-          {import.meta.env.VITE_USE_MOCK !== 'false' && <p className="mt-3 text-xs text-amber-700">Demo mode: worker profiles and availability are sample data, not live CrewLink workers.</p>}
+          {USE_MOCK && <p className="mt-3 text-xs text-amber-700">Demo mode: worker profiles and availability are sample data, not live CrewLink workers.</p>}
         </section>
       </div>
       <aside className="h-fit rounded-xl border border-slate-100 bg-white p-5 lg:sticky lg:top-24"><h2 className="font-display text-lg font-extrabold">Price estimate</h2><p className="mt-1 text-sm text-slate-500">Based on crew size and time.</p><div className="mt-5 space-y-3 border-b border-slate-100 pb-4 text-sm"><div className="flex justify-between"><span className="text-slate-500">{form.workers} workers</span><span>× {form.duration} hours</span></div><div className="flex justify-between"><span className="text-slate-500">Estimated rate</span><span>₹300 / worker / hr</span></div></div><div className="flex items-baseline justify-between py-4"><span className="font-semibold">Estimated total</span><strong className="font-display text-2xl">₹{estimate.toLocaleString('en-IN')}</strong></div><p className="mb-4 text-xs leading-5 text-slate-400">Final amount may vary if the job scope changes. You’ll confirm payment after the work.</p><button disabled={mutation.isPending} className="w-full rounded-lg bg-forest-600 py-3 font-bold text-white hover:bg-forest-700 disabled:opacity-60">{mutation.isPending ? 'Posting job…' : 'Post job and find crew'}</button><p className="mt-3 text-center text-[11px] text-slate-400">No charge until the job is complete.</p></aside>

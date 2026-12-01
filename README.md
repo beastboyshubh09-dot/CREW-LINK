@@ -10,11 +10,36 @@ cp .env.example .env
 npm run dev
 ```
 
-The app starts in mock mode (`VITE_USE_MOCK=true`) and is demoable without a backend. Use the role selector at registration, or sign in with any email and password to enter the requester demo. Demo roles can also be selected from the sign-in screen.
+The local `.env.example` keeps the app in demo mode (`VITE_USE_MOCK=true` while running Vite in development). Use the role selector at registration, or sign in with any email and password to enter the requester demo. Demo roles can also be selected from the sign-in screen. Mock mode is never enabled in a production build.
+
+## Supabase authentication
+
+The production auth provider is Supabase unless `VITE_AUTH_PROVIDER=django` is explicitly selected. Configure these Vite build variables:
+
+- `VITE_AUTH_PROVIDER=supabase`
+- `VITE_USE_MOCK=false`
+- `VITE_SUPABASE_URL` — the project URL
+- `VITE_SUPABASE_ANON_KEY` — that same project's public anon/publishable key (never a `service_role` or secret key)
+
+Vite embeds these values at build time. Add them to the Vercel project's Production (and Preview, if used) environment, then create a new deployment. The app deliberately shows a configuration error and disables auth submission if either Supabase value is missing.
+
+### Deploy with Vercel's native Git integration
+
+1. In Vercel, import `beastboyshubh09-dot/CREW-LINK` from GitHub (or open the existing project connected to that repository). Use the Vite preset, build command `npm run build`, and output directory `dist`.
+2. In Project Settings → Environment Variables, add `VITE_AUTH_PROVIDER=supabase`, `VITE_USE_MOCK=false`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` for Production. Add the same variables to Preview only if preview deployments should use Supabase. Use the URL and public anon/publishable key from one Supabase project; never add a service-role key.
+3. Apply the profile migration below in that Supabase project's SQL Editor after checking its existing schema and policies.
+4. In Supabase Authentication → URL Configuration, set the deployed Vercel origin as the Site URL and allow the deployed callback URL. Configure email confirmation as required for the project.
+5. Trigger a new deployment from Vercel's Deployments tab (or push a commit to the connected GitHub branch). Vite reads the environment at build time, so changing a Vercel variable without redeploying does not update the running application.
+
+The migration in [`supabase/migrations/20261201090000_auth_profiles.sql`](./supabase/migrations/20261201090000_auth_profiles.sql) creates the `profiles` table when absent, an `auth.users` insert trigger, and a select-own RLS policy. The trigger copies the submitted name and allows only `requester` or `worker`; all other signup metadata is demoted to `requester`. Users have no direct profile insert/update policy, so they cannot grant themselves administrator access. Administrator roles must be assigned through a trusted database operation. **Before applying it to an existing Supabase project, inspect `public.profiles` and its policies/triggers in the Supabase dashboard**: this repository has no previous migrations or schema, and the live database is not accessible from this checkout. Do not apply a second incompatible profile schema.
+
+The frontend reads the authoritative role from `public.profiles` after auth, and keeps Supabase's persisted session across refreshes. If email confirmation is enabled, signup reports that state and the user is not treated as signed in until confirmation. Configure Supabase Authentication → URL Configuration with the production Vercel URL as the Site URL/allowed redirect. Confirm the email provider's confirmation setting and ensure its redirect points to the deployed app.
+
+The existing worker signup collects an ID-proof file for its Django multipart endpoint. This Supabase auth integration does **not** upload that sensitive document to Supabase Storage; do not treat a Supabase worker signup as verified until a private storage/upload workflow is configured. The app's other jobs, payments, worker verification, and live-update APIs still require the separately configured Django backend; Supabase Auth alone does not replace those API authorization contracts. Use `VITE_AUTH_PROVIDER=django` only when connecting that backend and set `VITE_USE_MOCK=false`.
 
 ## Connect to Django
 
-Set `VITE_USE_MOCK=false`, `VITE_API_BASE_URL` to the Django REST API root, and `VITE_WS_URL` to the Django Channels WebSocket root (the client appends `/events/`). The API client sends `Authorization: Bearer <access>` and attempts `POST /auth/token/refresh/` with `{ refresh }` after a 401. Resource modules use `/auth/login/`, `/auth/register/`, `/jobs/`, `/workers/`, `/payments/`, and `/admin/*`; payment order/verification use `/payments/orders/` and `/payments/verify/`. Adjust these paths and payload field names to your backend contract before connecting. No backend routes or serializers were present in this repository, so these integration paths are explicit defaults, not verified Django endpoint names.
+Set `VITE_AUTH_PROVIDER=django`, `VITE_USE_MOCK=false`, `VITE_API_BASE_URL` to the Django REST API root, and `VITE_WS_URL` to the Django Channels WebSocket root (the client appends `/events/`). The API client sends `Authorization: Bearer <access>` and attempts `POST /auth/token/refresh/` with `{ refresh }` after a 401. Resource modules use `/auth/login/`, `/auth/register/`, `/jobs/`, `/workers/`, `/payments/`, and `/admin/*`; payment order/verification use `/payments/orders/` and `/payments/verify/`. Adjust these paths and payload field names to your backend contract before connecting. No backend routes or serializers were present in this repository, so these integration paths are explicit defaults, not verified Django endpoint names.
 
 The WebSocket client expects JSON messages with `type` values `job.status`, `job.request`, or `crew.assigned`; the corresponding `job_id`, `status`, and optional `job.type` fields are used for notifications. The frontend refreshes an expired session by dispatching `POST /auth/token/refresh/` with `{ refresh }` and expects `{ access }` in response. Align these event and token field names with Django Channels/SimpleJWT if they differ.
 

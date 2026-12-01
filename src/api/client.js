@@ -1,6 +1,8 @@
 import axios from 'axios';
+import { resolveAuthProvider } from './authConfig';
 
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
+export const AUTH_PROVIDER = resolveAuthProvider(import.meta.env);
+export const USE_MOCK = AUTH_PROVIDER === 'mock';
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api' });
 
 api.interceptors.request.use((config) => {
@@ -12,7 +14,7 @@ api.interceptors.request.use((config) => {
 let refreshRequest;
 api.interceptors.response.use((response) => response, async (error) => {
   const request = error.config;
-  if (error.response?.status !== 401 || !request || request._retry || request.url?.includes('/auth/token/refresh/')) {
+  if (AUTH_PROVIDER === 'supabase' || error.response?.status !== 401 || !request || request._retry || request.url?.includes('/auth/token/refresh/')) {
     return Promise.reject(error);
   }
   const refresh = localStorage.getItem('crewlink_refresh');

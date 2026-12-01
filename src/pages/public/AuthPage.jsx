@@ -1,14 +1,19 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { AUTH_PROVIDER, USE_MOCK } from '../../api/client';
+import { getAuthErrorMessage, getDashboardPath } from '../../api/supabaseAuth';
+import { authApi } from '../../api/auth';
 
 export default function AuthPage({ mode }) {
   const isRegister = mode === 'register';
   const [params] = useSearchParams();
   const [form, setForm] = useState({ name: '', email: '', password: '', role: params.get('role') === 'worker' ? 'worker' : 'requester', id_proof: null });
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const { login, register } = useAuth();
+  const { login, register, authError } = useAuth();
+  const configurationError = authApi.getConfigurationError();
   const navigate = useNavigate();
   const location = useLocation();
   const update = (event) => setForm({ ...form, [event.target.name]: event.target.type === 'file' ? event.target.files[0] : event.target.value });
@@ -16,13 +21,24 @@ export default function AuthPage({ mode }) {
   async function submit(event) {
     event.preventDefault();
     setError('');
+    setNotice('');
     if (isRegister && form.role === 'worker' && !form.id_proof) return setError('Upload an ID proof to apply as a worker.');
     setBusy(true);
     try {
-      const user = isRegister ? await register(form) : await login(form);
-      navigate(location.state?.from || `/app/${user.role}`, { replace: true });
+      if (isRegister) {
+        const result = await register(form);
+        if (result.requiresEmailConfirmation) {
+          setNotice('Account created. Check your email to confirm your address, then sign in.');
+          return;
+        }
+        navigate(getDashboardPath(result.user.role, location.state?.from), { replace: true });
+      } else {
+        const user = await login(form);
+        navigate(getDashboardPath(user.role, location.state?.from), { replace: true });
+      }
     } catch (requestError) {
-      setError(requestError.response?.data?.detail || 'We could not complete that request. Please try again.');
+      if (import.meta.env.DEV) console.error(`[auth] ${isRegister ? 'registration' : 'login'} request failed`, { code: requestError.code || 'unknown' });
+      setError(requestError.response?.data?.detail || getAuthErrorMessage(requestError));
     } finally { setBusy(false); }
   }
 
@@ -33,11 +49,13 @@ export default function AuthPage({ mode }) {
         {isRegister && <label className="block text-sm font-semibold">Full name<input required name="name" value={form.name} onChange={update} autoComplete="name" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3.5 py-3 font-normal outline-none transition focus:border-forest-500" placeholder="Your name" /></label>}
         <label className="block text-sm font-semibold">Email address<input required type="email" name="email" value={form.email} onChange={update} autoComplete="email" className="mt-1.5 w-full rounded-lg border border-slate-200 px-3.5 py-3 font-normal outline-none transition focus:border-forest-500" placeholder="you@example.com" /></label>
         <label className="block text-sm font-semibold">Password<input required type="password" name="password" minLength="6" value={form.password} onChange={update} autoComplete={isRegister ? 'new-password' : 'current-password'} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3.5 py-3 font-normal outline-none transition focus:border-forest-500" placeholder="At least 6 characters" /></label>
-        <fieldset><legend className="mb-2 text-sm font-semibold">{isRegister ? 'I want to' : 'Continue as'}</legend><div className="grid grid-cols-2 gap-2">{['requester', 'worker'].map((role) => <label key={role} className={`cursor-pointer rounded-lg border px-3 py-3 text-sm font-bold capitalize transition ${form.role === role ? 'border-forest-600 bg-forest-50 text-forest-800' : 'border-slate-200 text-slate-600'}`}><input className="sr-only" type="radio" name="role" value={role} checked={form.role === role} onChange={update} />{role === 'worker' ? 'Find work' : 'Book a crew'}</label>)}</div></fieldset>
-        {!isRegister && <label className="block text-sm font-semibold">Demo role<select name="role" value={form.role} onChange={update} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-3 font-normal capitalize"><option value="requester">Requester</option><option value="worker">Worker</option><option value="admin">Admin</option></select></label>}
-        {isRegister && form.role === 'worker' && <label className="block text-sm font-semibold">Government ID proof<input required type="file" name="id_proof" accept="image/*,.pdf" onChange={update} className="mt-1.5 block w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-forest-50 file:px-3 file:py-1.5 file:font-bold file:text-forest-700" /><span className="mt-1 block text-xs font-normal text-slate-500">JPG, PNG, or PDF. Your verification stays private.</span></label>}
+        {isRegister && <fieldset><legend className="mb-2 text-sm font-semibold">I want to</legend><div className="grid grid-cols-2 gap-2">{['requester', 'worker'].map((role) => <label key={role} className={`cursor-pointer rounded-lg border px-3 py-3 text-sm font-bold capitalize transition ${form.role === role ? 'border-forest-600 bg-forest-50 text-forest-800' : 'border-slate-200 text-slate-600'}`}><input className="sr-only" type="radio" name="role" value={role} checked={form.role === role} onChange={update} />{role === 'worker' ? 'Find work' : 'Book a crew'}</label>)}</div></fieldset>}
+        {!isRegister && USE_MOCK && <label className="block text-sm font-semibold">Demo role<select name="role" value={form.role} onChange={update} className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-3 font-normal capitalize"><option value="requester">Requester</option><option value="worker">Worker</option><option value="admin">Admin</option></select></label>}
+        {isRegister && form.role === 'worker' && <label className="block text-sm font-semibold">Government ID proof<input required type="file" name="id_proof" accept="image/*,.pdf" onChange={update} className="mt-1.5 block w-full rounded-lg border border-slate-200 px-3 py-2.5 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-forest-50 file:px-3 file:py-1.5 file:font-bold file:text-forest-700" /><span className="mt-1 block text-xs font-normal text-slate-500">{AUTH_PROVIDER === 'supabase' ? 'Supabase signup does not upload this document yet; your worker account will remain unverified.' : 'JPG, PNG, or PDF. Your verification stays private.'}</span></label>}
+        {(configurationError || authError) && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{configurationError || authError}</p>}
         {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
-        <button disabled={busy} className="w-full rounded-lg bg-forest-600 py-3.5 font-bold text-white transition hover:bg-forest-700 disabled:opacity-60">{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}</button>
+        {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">{notice}</p>}
+        <button disabled={busy || Boolean(configurationError)} className="w-full rounded-lg bg-forest-600 py-3.5 font-bold text-white transition hover:bg-forest-700 disabled:opacity-60">{busy ? 'Please wait…' : isRegister ? 'Create account' : 'Sign in'}</button>
       </form><p className="mt-6 text-center text-sm text-slate-500">{isRegister ? 'Already have an account?' : 'New to CrewLink?'} <Link className="font-bold text-forest-700 hover:underline" to={isRegister ? '/login' : '/register'}>{isRegister ? 'Sign in' : 'Create account'}</Link></p>
     </div></main>
   </div>;

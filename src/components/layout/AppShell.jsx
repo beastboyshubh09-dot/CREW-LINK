@@ -30,8 +30,9 @@ export default function AppShell() {
     } catch { toast('Could not enable push notifications on this device.', 'error'); }
   }
   async function signOut() {
-    const { locationStopError } = await logout();
+    const { locationStopError, signOutError } = await logout();
     if (locationStopError) toast('Signed out, but the server could not confirm location sharing stopped. Your last position should expire under the server freshness policy.', 'error');
+    if (signOutError) toast('Signed out on this device, but the authentication service could not revoke the remote session.', 'error');
     navigate('/');
   }
   return (
