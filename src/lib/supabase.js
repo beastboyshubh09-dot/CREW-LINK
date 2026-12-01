@@ -1,16 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
+import { getSupabaseConfigError } from '../api/authConfig';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 
-export const isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-  supabaseAnonKey &&
-  supabaseUrl.startsWith('http') &&
-  !supabaseUrl.includes('your-project')
-);
+export const supabaseConfigurationError = getSupabaseConfigError(import.meta.env);
+export const isSupabaseConfigured = !supabaseConfigurationError;
 
-// Fallback dummy client for build-time safety or offline development
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {

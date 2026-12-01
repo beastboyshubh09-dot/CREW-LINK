@@ -2,6 +2,18 @@
 
 ## 1. Frontend Web App Deployment (Vercel / Netlify / Cloudflare Pages)
 
+### Vercel native Git deployment
+
+Import `beastboyshubh09-dot/CREW-LINK` from GitHub in the Vercel dashboard (or use the existing linked project). Choose the Vite preset, build command `npm run build`, and output directory `dist`.
+
+In Vercel Project Settings → Environment Variables, set the following for Production and for Preview if needed:
+
+- `VITE_SUPABASE_URL` — the Supabase project URL
+- `VITE_SUPABASE_ANON_KEY` — the public anon/publishable key from the same project; never use a service-role or secret key
+- `VITE_USE_MOCK=false`
+
+In Supabase Authentication → URL Configuration, set the production Vercel origin as the Site URL and allow the deployed callback URL. Review and apply the SQL migrations in the Supabase SQL Editor. Push to the Git branch linked to Vercel or redeploy from its Deployments tab after setting variables; Vite embeds them during the build.
+
 ### Build Command
 ```bash
 npm run build

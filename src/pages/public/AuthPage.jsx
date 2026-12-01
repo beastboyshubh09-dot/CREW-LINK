@@ -55,16 +55,25 @@ export default function AuthPage({ mode }) {
   async function submit(event) {
     event.preventDefault();
     setError('');
+    setNotice('');
     if (isRegister && form.role === 'worker' && form.skills.length === 0) {
       return setError('Please select at least one skill or capability.');
     }
     setBusy(true);
     try {
-      const user = isRegister ? await register(form) : await login(form);
-      const targetRole = user.role === 'customer' ? 'requester' : user.role;
-      navigate(location.state?.from || `/app/${targetRole}`, { replace: true });
+      if (isRegister) {
+        const result = await register(form);
+        if (result.requiresEmailConfirmation) {
+          setNotice('Account created. Check your email to confirm your address, then sign in.');
+          return;
+        }
+        navigate(getDashboardPath(result.user.role, location.state?.from), { replace: true });
+        return;
+      }
+      const user = await login(form);
+      navigate(getDashboardPath(user.role, location.state?.from), { replace: true });
     } catch (requestError) {
-      setError(requestError.message || requestError.response?.data?.detail || 'Authentication failed. Please check your credentials.');
+      setError(requestError.response?.data?.detail || getAuthErrorMessage(requestError));
     } finally {
       setBusy(false);
     }
@@ -167,8 +176,8 @@ export default function AuthPage({ mode }) {
               />
             </label>
 
-            <fieldset>
-              <legend className="mb-2 text-sm font-semibold">{isRegister ? 'I want to' : 'Sign in as'}</legend>
+            {isRegister && <fieldset>
+              <legend className="mb-2 text-sm font-semibold">I want to</legend>
               <div className="grid grid-cols-2 gap-2">
                 {[
                   { id: 'requester', label: isRegister ? 'Book a crew' : 'Customer' },
@@ -194,11 +203,11 @@ export default function AuthPage({ mode }) {
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </fieldset>}
 
-            {!isRegister && (
+            {!isRegister && USE_MOCK && (
               <label className="block text-sm font-semibold">
-                Role Selector
+                Demo role
                 <select
                   name="role"
                   value={form.role}
@@ -258,9 +267,19 @@ export default function AuthPage({ mode }) {
                     onChange={update}
                     className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-forest-50 file:px-3 file:py-1.5 file:font-bold file:text-forest-700"
                   />
-                  <span className="mt-1 block text-xs text-slate-500">Aadhaar, Voter ID, or Driving License. Kept private.</span>
+                  <span className="mt-1 block text-xs text-slate-500">
+                    {AUTH_PROVIDER === 'supabase'
+                      ? 'Private document upload is not configured for Supabase; this account will remain pending until verification is set up.'
+                      : 'Aadhaar, Voter ID, or Driving License. Kept private.'}
+                  </span>
                 </label>
               </div>
+            )}
+
+            {(configurationError || authError) && (
+              <p role="alert" className="rounded-lg bg-rose-50 px-3.5 py-2.5 text-sm font-medium text-rose-700">
+                {configurationError || authError}
+              </p>
             )}
 
             {error && (
@@ -269,8 +288,14 @@ export default function AuthPage({ mode }) {
               </p>
             )}
 
+            {notice && (
+              <p role="status" className="rounded-lg bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-800">
+                {notice}
+              </p>
+            )}
+
             <button
-              disabled={busy}
+              disabled={busy || Boolean(configurationError)}
               type="submit"
               className="w-full rounded-lg bg-forest-600 py-3.5 font-bold text-white transition hover:bg-forest-700 disabled:opacity-60"
             >

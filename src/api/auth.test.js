@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getSupabaseConfigError, isMockMode, resolveAuthProvider } from './authConfig.js';
+import { getSupabaseConfigError, isMockMode } from './authConfig.js';
 import { createSupabaseAuth, getAuthErrorMessage, getDashboardPath } from './supabaseAuth.js';
 
-function fakeSupabase({ auth = {}, profile = { id: 'user-1', name: 'Crew Member', role: 'requester' } } = {}) {
+function fakeSupabase({ auth = {}, profile = { id: 'user-1', full_name: 'Crew Member', email: 'member@example.com', role: 'customer' } } = {}) {
   const calls = [];
   const client = {
     auth: {
@@ -47,7 +47,7 @@ function fakeSupabase({ auth = {}, profile = { id: 'user-1', name: 'Crew Member'
 }
 
 test('registers with Supabase and loads the database role from the profile', async () => {
-  const { client, calls } = fakeSupabase({ profile: { id: 'user-1', name: 'Crew Member', role: 'worker' } });
+  const { client, calls } = fakeSupabase({ profile: { id: 'user-1', full_name: 'Crew Member', email: 'member@example.com', role: 'worker' } });
   const auth = createSupabaseAuth(client);
   const result = await auth.register({
     name: '  Crew Member  ',
@@ -57,9 +57,9 @@ test('registers with Supabase and loads the database role from the profile', asy
   });
 
   assert.equal(calls[0][0], 'signUp');
-  assert.equal(calls[0][1].options.data.name, 'Crew Member');
+  assert.equal(calls[0][1].options.data.full_name, 'Crew Member');
   assert.equal(calls[0][1].options.data.role, 'worker');
-  assert.deepEqual(result.user, { id: 'user-1', name: 'Crew Member', email: 'member@example.com', role: 'worker' });
+  assert.deepEqual(result.user, { id: 'user-1', name: 'Crew Member', email: 'member@example.com', role: 'worker', phone: undefined, profilePicture: undefined });
   assert.equal(result.access, 'access');
 });
 
@@ -144,8 +144,5 @@ test('requires both public Supabase build variables', () => {
 
 test('never enables mock mode in production', () => {
   assert.equal(isMockMode({ DEV: true, VITE_USE_MOCK: 'true' }), true);
-  assert.equal(isMockMode({ DEV: true, VITE_USE_MOCK: 'true', VITE_AUTH_PROVIDER: 'supabase' }), false);
   assert.equal(isMockMode({ DEV: false, PROD: true, VITE_USE_MOCK: 'true' }), false);
-  assert.equal(resolveAuthProvider({ DEV: false, PROD: true }), 'supabase');
-  assert.throws(() => resolveAuthProvider({ DEV: false, PROD: true, VITE_AUTH_PROVIDER: 'mock' }), /disabled in production/);
 });

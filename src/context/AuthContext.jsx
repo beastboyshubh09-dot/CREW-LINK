@@ -1,9 +1,8 @@
 import { createContext, useContext, useEffect, useReducer } from 'react';
 import { authApi } from '../api/auth';
-import { AUTH_PROVIDER } from '../api/client';
 import { getAuthErrorMessage } from '../api/supabaseAuth';
+import { USE_MOCK } from '../api/client';
 import { workersApi } from '../api/workers';
-import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 const AuthContext = createContext(null);
 const initialState = { user: null, accessToken: null, loading: true, authError: null };
@@ -11,11 +10,13 @@ const initialState = { user: null, accessToken: null, loading: true, authError: 
 function reducer(state, action) {
   switch (action.type) {
     case 'RESTORE':
-      return { ...state, ...action.payload, loading: false };
+      return { ...state, ...action.payload, loading: false, authError: action.payload.authError || null };
     case 'LOGIN':
-      return { user: action.payload.user, accessToken: action.payload.access, loading: false };
+      return { user: action.payload.user, accessToken: action.payload.access, loading: false, authError: null };
+    case 'TOKEN_REFRESHED':
+      return { ...state, accessToken: action.access };
     case 'LOGOUT':
-      return { user: null, accessToken: null, loading: false };
+      return { user: null, accessToken: null, loading: false, authError: null };
     default:
       return state;
   }
@@ -25,64 +26,53 @@ export function AuthProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
   useEffect(() => {
-    let mounted = true;
-
-    async function initSession() {
-      try {
-        const session = await authApi.getSession();
-        if (mounted && session?.user) {
-          dispatch({ type: 'RESTORE', payload: { user: session.user, accessToken: session.access } });
-        } else if (mounted) {
-          dispatch({ type: 'RESTORE', payload: {} });
-        }
-      } catch (err) {
-        if (mounted) dispatch({ type: 'RESTORE', payload: {} });
+    let active = true;
+    const clearSession = () => {
+      if (typeof localStorage !== 'undefined') {
+        ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
       }
-    }
-
-    initSession();
-
-    // Supabase auth state change listener
-    let authSubscription = null;
-    if (isSupabaseConfigured && supabase) {
-      const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-        if (event === 'SIGNED_IN' && session?.user) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('id', session.user.id)
-            .single();
-
-          const role = profile?.role === 'customer' ? 'requester' : (profile?.role || 'requester');
-          const userObj = {
-            id: session.user.id,
-            name: profile?.full_name || session.user.user_metadata?.full_name || session.user.email?.split('@')[0],
-            email: session.user.email,
-            role,
-            phone: profile?.phone
-          };
-
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('crewlink_user', JSON.stringify(userObj));
-            localStorage.setItem('crewlink_access', session.access_token);
-          }
-          dispatch({ type: 'LOGIN', payload: { user: userObj, access: session.access_token } });
-        } else if (event === 'SIGNED_OUT') {
-          if (typeof localStorage !== 'undefined') {
-            ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
-          }
-          dispatch({ type: 'LOGOUT' });
+      dispatch({ type: 'LOGOUT' });
+    };
+    const restoreSession = () => {
+      authApi.getSession().then((session) => {
+        if (!active) return;
+        if (!session?.user || !session.access) {
+          clearSession();
+          return;
         }
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('crewlink_user', JSON.stringify(session.user));
+          localStorage.setItem('crewlink_access', session.access);
+          localStorage.removeItem('crewlink_refresh');
+        }
+        dispatch({ type: 'RESTORE', payload: { user: session.user, accessToken: session.access } });
+      }).catch((error) => {
+        if (!active) return;
+        if (typeof localStorage !== 'undefined') {
+          ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
+        }
+        if (import.meta.env.DEV) console.error('[auth] session restore failed', { code: error.code || 'unknown' });
+        dispatch({ type: 'RESTORE', payload: { authError: getAuthErrorMessage(error) } });
       });
-      authSubscription = subscription;
-    }
-
-    const expireSession = () => dispatch({ type: 'LOGOUT' });
+    };
+    const unsubscribe = authApi.onAuthStateChange((event, session) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        clearSession();
+      } else if (event === 'TOKEN_REFRESHED' && session?.access_token) {
+        if (typeof localStorage !== 'undefined') localStorage.setItem('crewlink_access', session.access_token);
+        dispatch({ type: 'TOKEN_REFRESHED', access: session.access_token });
+      } else if (event === 'SIGNED_IN') {
+        setTimeout(restoreSession, 0);
+      }
+    });
+    restoreSession();
+    const expireSession = clearSession;
     window.addEventListener('crewlink:session-expired', expireSession);
 
     return () => {
-      mounted = false;
-      if (authSubscription) authSubscription.unsubscribe();
+      active = false;
+      unsubscribe();
       window.removeEventListener('crewlink:session-expired', expireSession);
     };
   }, []);
@@ -92,7 +82,8 @@ export function AuthProvider({ children }) {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('crewlink_user', JSON.stringify(result.user));
       localStorage.setItem('crewlink_access', result.access);
-      if (result.refresh) localStorage.setItem('crewlink_refresh', result.refresh);
+      if (USE_MOCK && result.refresh) localStorage.setItem('crewlink_refresh', result.refresh);
+      else localStorage.removeItem('crewlink_refresh');
     }
     dispatch({ type: 'LOGIN', payload: result });
     return result.user;
@@ -100,10 +91,18 @@ export function AuthProvider({ children }) {
 
   const register = async (form) => {
     const result = await authApi.register(form);
+    if (result.requiresEmailConfirmation) {
+      if (typeof localStorage !== 'undefined') {
+        ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
+      }
+      dispatch({ type: 'LOGOUT' });
+      return result;
+    }
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('crewlink_user', JSON.stringify(result.user));
       localStorage.setItem('crewlink_access', result.access);
-      if (result.refresh) localStorage.setItem('crewlink_refresh', result.refresh);
+      if (USE_MOCK && result.refresh) localStorage.setItem('crewlink_refresh', result.refresh);
+      else localStorage.removeItem('crewlink_refresh');
     }
     dispatch({ type: 'LOGIN', payload: result });
     return result;
@@ -119,7 +118,14 @@ export function AuthProvider({ children }) {
         locationStopError = error;
       }
     }
-    await authApi.logout();
+    try {
+      signOutError = await authApi.logout();
+    } catch (error) {
+      signOutError = error;
+    }
+    if (typeof localStorage !== 'undefined') {
+      ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
+    }
     dispatch({ type: 'LOGOUT' });
     return { locationStopError, signOutError };
   };

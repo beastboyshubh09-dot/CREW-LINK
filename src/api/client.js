@@ -1,7 +1,8 @@
 import axios from 'axios';
-import { resolveAuthProvider } from './authConfig';
+import { isMockMode } from './authConfig';
 
-export const USE_MOCK = import.meta?.env?.VITE_USE_MOCK !== 'false';
+export const USE_MOCK = isMockMode(import.meta.env);
+export const AUTH_PROVIDER = USE_MOCK ? 'mock' : 'supabase';
 export const api = axios.create({ baseURL: import.meta?.env?.VITE_API_BASE_URL || 'http://localhost:8000/api' });
 
 api.interceptors.request.use((config) => {

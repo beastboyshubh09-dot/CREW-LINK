@@ -312,7 +312,7 @@ export default function PostJob() {
               </div>
             )}
 
-            {import.meta.env.VITE_USE_MOCK !== 'false' && (
+            {USE_MOCK && (
               <p className="mt-3 text-xs text-amber-700">
                 Demo mode: worker profiles and availability are sample data, not live CrewLink workers.
               </p>

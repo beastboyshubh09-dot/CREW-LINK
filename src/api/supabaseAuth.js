@@ -1,4 +1,4 @@
-const allowedRoles = ['requester', 'worker', 'admin'];
+const roleToAppRole = { customer: 'requester', requester: 'requester', worker: 'worker', admin: 'admin' };
 
 function validateCredentials(email, password) {
   if (!email?.trim()) throw new Error('Enter your email address.');
@@ -6,17 +6,17 @@ function validateCredentials(email, password) {
 }
 
 function normalizeRole(role) {
-  if (!allowedRoles.includes(role)) {
+  if (!roleToAppRole[role]) {
     throw new Error('Your account has an invalid role. Contact CrewLink support.');
   }
-  return role;
+  return roleToAppRole[role];
 }
 
 export function createSupabaseAuth(client) {
   async function getProfile(authUser) {
     const { data, error } = await client
       .from('profiles')
-      .select('id, name, role')
+      .select('id, full_name, email, phone, role, profile_picture_url')
       .eq('id', authUser.id)
       .maybeSingle();
     if (error) throw error;
@@ -24,9 +24,11 @@ export function createSupabaseAuth(client) {
 
     return {
       id: authUser.id,
-      name: data.name,
-      email: authUser.email,
-      role: normalizeRole(data.role)
+      name: data.full_name,
+      email: data.email || authUser.email,
+      role: normalizeRole(data.role),
+      phone: data.phone,
+      profilePicture: data.profile_picture_url
     };
   }
 
@@ -56,9 +58,16 @@ export function createSupabaseAuth(client) {
       if (!['requester', 'worker'].includes(form.role)) throw new Error('Choose a valid account type.');
 
       const { data, error } = await client.auth.signUp({
-        email,
+        email: email.toLowerCase(),
         password: form.password,
-        options: { data: { name, role: form.role } }
+        options: {
+          data: {
+            full_name: name,
+            phone: form.phone?.trim() || null,
+            role: form.role === 'requester' ? 'customer' : 'worker',
+            skills: form.skills || ['General Labor']
+          }
+        }
       });
       if (error) throw error;
       if (!data.user) throw new Error('Supabase did not return a registered user.');
