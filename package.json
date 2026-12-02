@@ -13,7 +13,6 @@
     "@react-google-maps/api": "^2.20.8",
     "@supabase/supabase-js": "^2.119.2",
     "@tanstack/react-query": "^5.62.8",
-    "axios": "^1.7.9",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.79.0",
     "react": "^18.3.1",

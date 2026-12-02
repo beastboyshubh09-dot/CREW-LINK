@@ -36,8 +36,6 @@ VITE_GOOGLE_MAPS_API_KEY=AIzaSy...
 # Razorpay Test Mode Key
 VITE_RAZORPAY_KEY_ID=rzp_test_...
 
-# Set to false to connect to live Supabase backend
-VITE_USE_MOCK=false
 ```
 
 ---
@@ -46,9 +44,11 @@ VITE_USE_MOCK=false
 
 1. Open your Supabase Project dashboard.
 2. Navigate to the **SQL Editor**.
-3. Open `supabase/migrations/20261124000001_initial_schema.sql` from this repository.
-4. Paste the SQL contents and click **Run**.
-5. Create a Storage bucket named `id-proofs` with Public access enabled.
+3. If this is a new database, run `20261124000001_initial_schema.sql`.
+4. Run the remaining migrations in timestamp order. If the schema is already installed, do not rerun the initial schema; run the later auth/profile migrations.
+5. To create a user, use CrewLink’s **Create account** page. Sign in only authenticates an existing user and does not create one. Auth users appear under **Authentication → Users**.
+
+The worker ID-proof file control is not connected to Storage. Do not upload sensitive identity documents until a private bucket and access policies are configured.
 
 ---
 

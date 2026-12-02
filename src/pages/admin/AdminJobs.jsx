@@ -49,7 +49,7 @@ export default function AdminJobs() {
                         <p className="font-bold">{job.type}</p>
                         <p className="mt-1 text-xs text-slate-400">{job.id}</p>
                       </td>
-                      <td className="px-5 py-4">Maya Patel</td>
+                      <td className="px-5 py-4">{job.customerName}</td>
                       <td className="px-5 py-4 text-slate-500">
                         {job.location?.address || job.job_address || '—'}
                       </td>

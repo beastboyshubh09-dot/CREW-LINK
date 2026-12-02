@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { jobsApi } from '../../api/jobs';
-import { USE_MOCK } from '../../api/client';
 import { workersApi } from '../../api/workers';
 import LocationMap from '../../components/map/LocationMap';
 import { useToast } from '../../context/ToastContext';
@@ -58,7 +57,7 @@ export default function PostJob() {
       toast('Your job is posted. Finding your nearest crew now.');
       navigate(`/app/requester/jobs/${job.id}`);
     },
-    onError: () => toast('Could not post your job. Please retry.', 'error')
+    onError: (error) => toast(error.message || 'Could not post your job. Please retry.', 'error')
   });
 
   const estimate = Number(form.workers) * Number(form.duration) * 300;
@@ -312,11 +311,6 @@ export default function PostJob() {
               </div>
             )}
 
-            {USE_MOCK && (
-              <p className="mt-3 text-xs text-amber-700">
-                Demo mode: worker profiles and availability are sample data, not live CrewLink workers.
-              </p>
-            )}
           </section>
         </div>
 

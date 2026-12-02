@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { USE_MOCK } from '../api/client';
 import useWebSocket from './useWebSocket';
 
 export default function useLiveEvents() {
@@ -17,6 +16,6 @@ export default function useLiveEvents() {
   }, [toast]);
   const baseUrl = import.meta.env.VITE_WS_URL;
   const url = user && accessToken && baseUrl ? `${baseUrl.replace(/\/$/, '')}/events/?token=${encodeURIComponent(accessToken)}&role=${user.role}` : '';
-  const status = useWebSocket(url, { enabled: !USE_MOCK && Boolean(url), onMessage: handleEvent });
+  const status = useWebSocket(url, { enabled: Boolean(url), onMessage: handleEvent });
   return { status };
 }

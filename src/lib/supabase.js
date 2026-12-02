@@ -21,3 +21,8 @@ export const supabase = isSupabaseConfigured
       }
     })
   : null;
+
+export function getSupabaseClient() {
+  if (!supabase) throw new Error(supabaseConfigurationError);
+  return supabase;
+}

@@ -20,7 +20,9 @@ export function createSupabaseAuth(client) {
       .eq('id', authUser.id)
       .maybeSingle();
     if (error) throw error;
-    if (!data) throw new Error('Your account profile is missing. Contact CrewLink support.');
+    if (!data) {
+      throw new Error('Your Supabase account exists, but its CrewLink profile is missing. Apply the Supabase migrations, then sign in again.');
+    }
 
     return {
       id: authUser.id,
@@ -61,11 +63,13 @@ export function createSupabaseAuth(client) {
         email: email.toLowerCase(),
         password: form.password,
         options: {
+          ...(typeof window === 'undefined' ? {} : { emailRedirectTo: new URL('/login', window.location.origin).toString() }),
           data: {
             full_name: name,
             phone: form.phone?.trim() || null,
             role: form.role === 'requester' ? 'customer' : 'worker',
-            skills: form.skills || ['General Labor']
+            skills: form.skills || ['General Labor'],
+            is_crew_leader: Boolean(form.is_crew_leader)
           }
         }
       });
@@ -122,7 +126,10 @@ export function getAuthErrorMessage(error) {
   const message = String(error?.message || '').toLowerCase();
   const code = error?.code;
   if (code === 'invalid_credentials' || message.includes('invalid login credentials')) {
-    return 'The email or password is incorrect.';
+    return 'No matching account was found, or the password is incorrect. If you have not registered yet, create an account first.';
+  }
+  if (message.includes('database error saving new user')) {
+    return 'Supabase could not create your account profile. Apply both SQL migrations in supabase/migrations, then check Supabase Logs → Auth for details.';
   }
   if (message.includes('already registered') || message.includes('user already exists')) {
     return 'An account with this email already exists. Try signing in instead.';

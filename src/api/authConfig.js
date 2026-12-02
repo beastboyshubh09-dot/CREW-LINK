@@ -1,7 +1,3 @@
-export function isMockMode(env) {
-  return env.DEV === true && env.VITE_USE_MOCK === 'true';
-}
-
 export function getSupabaseConfigError(env) {
   if (!env.VITE_SUPABASE_URL || !env.VITE_SUPABASE_ANON_KEY) {
     return 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, then redeploy.';

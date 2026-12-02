@@ -51,12 +51,11 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-key
 VITE_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 VITE_RAZORPAY_KEY_ID=rzp_test_your_key_id
-VITE_USE_MOCK=false
 ```
-Authentication always uses Supabase; demo credentials and mock login/signup have been removed. `VITE_USE_MOCK=true` in development only enables sample data for non-auth app features. Missing Supabase variables are reported as a configuration error, and production does not fall back to mock authentication.
+Authentication and application data use Supabase. Missing Supabase variables are reported as a configuration error; the application does not fall back to local demo data.
 
 ### 3. Database Migration
-Review and run the SQL migrations in `supabase/migrations/` in order in your Supabase SQL Editor. The later auth-role migration updates the existing profiles trigger/policies; it does not create another profiles table.
+Apply the SQL migrations in `supabase/migrations/` in order in your Supabase SQL Editor. If the schema is already installed, do not rerun the initial schema migration; apply the later migrations, including the auth profile sync migration.
 
 ### 4. Run Development Server
 ```bash
@@ -73,10 +72,10 @@ npm run build
 
 ## Comprehensive Documentation
 
-- [Project Audit](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/PROJECT_AUDIT.md) — Comprehensive repository audit, identified issues, and roadmap.
-- [Database Schema](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/DATABASE_SCHEMA.md) — PostgreSQL tables, PostGIS indexes, RLS policies, and triggers.
-- [System Architecture](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/ARCHITECTURE.md) — Core principles, role experiences, and security model.
-- [Setup & Configuration Guide](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/SETUP_GUIDE.md) — Step-by-step local and cloud deployment instructions.
-- [API Documentation](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/API_DOCUMENTATION.md) — Edge Functions and PostgreSQL RPC reference.
-- [Testing & QA Report](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/TESTING_REPORT.md) — Test matrix and production build results.
-- [Deployment Guide](file:///c:/Users/Sohan/CREWLINK/CREW-LINK/docs/DEPLOYMENT_GUIDE.md) — Docker, Vercel, and Netlify deployment instructions.
+- [Project Audit](./docs/PROJECT_AUDIT.md) — Repository audit and roadmap.
+- [Database Schema](./docs/DATABASE_SCHEMA.md) — PostgreSQL tables, PostGIS indexes, RLS policies, and triggers.
+- [System Architecture](./docs/ARCHITECTURE.md) — Core principles, role experiences, and security model.
+- [Setup & Configuration Guide](./docs/SETUP_GUIDE.md) — Local and cloud deployment instructions.
+- [API Documentation](./docs/API_DOCUMENTATION.md) — Edge Functions and PostgreSQL RPC reference.
+- [Testing & QA Report](./docs/TESTING_REPORT.md) — Test matrix and build results.
+- [Deployment Guide](./docs/DEPLOYMENT_GUIDE.md) — Docker and Vercel deployment instructions.

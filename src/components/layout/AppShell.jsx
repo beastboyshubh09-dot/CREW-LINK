@@ -3,7 +3,6 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import { registerPushToken } from '../../utils/notifications';
-import { USE_MOCK } from '../../api/client';
 import useLiveEvents from '../../hooks/useLiveEvents';
 
 const navigation = {
@@ -47,7 +46,7 @@ export default function AppShell() {
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-emerald-950/10 bg-white/95 px-5 backdrop-blur lg:px-9">
           <div className="flex items-center gap-3 lg:hidden"><span className="grid h-9 w-9 place-items-center rounded-xl bg-forest-600 font-display font-extrabold text-white">C</span><span className="font-display font-extrabold">CrewLink</span></div>
           <div className="hidden text-sm font-medium text-slate-500 lg:block">Good to see you, <span className="font-bold text-ink">{user?.name?.split(' ')[0]}</span></div>
-          <div className="ml-auto flex items-center gap-2 sm:gap-3"><span className={`h-2 w-2 rounded-full ${liveStatus === 'connected' || USE_MOCK ? 'bg-emerald-500' : 'bg-amber-400'}`}/><span className="hidden text-xs font-semibold text-slate-500 sm:block">{USE_MOCK ? 'Demo mode' : liveStatus === 'connected' ? 'Live updates' : 'Connecting updates'}</span><button onClick={() => setDarkMode((current) => !current)} aria-label={`Switch to ${darkMode ? 'light' : 'dark'} mode`} title={`Switch to ${darkMode ? 'light' : 'dark'} mode`} className="rounded-lg px-2 py-1 text-xs font-bold text-forest-700 hover:bg-forest-50">{darkMode ? 'Light' : 'Dark'}</button><button onClick={enableAlerts} title="Enable push alerts" aria-label="Enable push alerts" className="rounded-lg px-2 py-1 text-xs font-bold text-forest-700 hover:bg-forest-50">Alerts</button><div className="grid h-9 w-9 place-items-center rounded-full bg-forest-100 text-sm font-bold text-forest-700">{user?.name?.[0]}</div></div>
+          <div className="ml-auto flex items-center gap-2 sm:gap-3"><span className={`h-2 w-2 rounded-full ${liveStatus === 'connected' ? 'bg-emerald-500' : 'bg-amber-400'}`}/><span className="hidden text-xs font-semibold text-slate-500 sm:block">{liveStatus === 'connected' ? 'Live updates' : 'Updates offline'}</span><button onClick={() => setDarkMode((current) => !current)} aria-label={`Switch to ${darkMode ? 'light' : 'dark'} mode`} title={`Switch to ${darkMode ? 'light' : 'dark'} mode`} className="rounded-lg px-2 py-1 text-xs font-bold text-forest-700 hover:bg-forest-50">{darkMode ? 'Light' : 'Dark'}</button><button onClick={enableAlerts} title="Enable push alerts" aria-label="Enable push alerts" className="rounded-lg px-2 py-1 text-xs font-bold text-forest-700 hover:bg-forest-50">Alerts</button><div className="grid h-9 w-9 place-items-center rounded-full bg-forest-100 text-sm font-bold text-forest-700">{user?.name?.[0]}</div></div>
         </header>
         <main className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:px-7 lg:px-10 lg:py-9"><Outlet /></main>
         <nav className="fixed inset-x-0 bottom-0 z-30 grid border-t border-emerald-950/10 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" style={{ gridTemplateColumns: `repeat(${Math.min(links.length, 5)}, minmax(0, 1fr))` }} aria-label="Mobile navigation">

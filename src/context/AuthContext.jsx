@@ -26,10 +26,10 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true;
+    if (typeof localStorage !== 'undefined') {
+      ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
+    }
     const clearSession = () => {
-      if (typeof localStorage !== 'undefined') {
-        ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
-      }
       dispatch({ type: 'LOGOUT' });
     };
     const restoreSession = () => {
@@ -39,17 +39,9 @@ export function AuthProvider({ children }) {
           clearSession();
           return;
         }
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('crewlink_user', JSON.stringify(session.user));
-          localStorage.setItem('crewlink_access', session.access);
-          localStorage.removeItem('crewlink_refresh');
-        }
         dispatch({ type: 'RESTORE', payload: { user: session.user, accessToken: session.access } });
       }).catch((error) => {
         if (!active) return;
-        if (typeof localStorage !== 'undefined') {
-          ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
-        }
         if (import.meta.env.DEV) console.error('[auth] session restore failed', { code: error.code || 'unknown' });
         dispatch({ type: 'RESTORE', payload: { authError: getAuthErrorMessage(error) } });
       });
@@ -59,7 +51,6 @@ export function AuthProvider({ children }) {
       if (event === 'SIGNED_OUT') {
         clearSession();
       } else if (event === 'TOKEN_REFRESHED' && session?.access_token) {
-        if (typeof localStorage !== 'undefined') localStorage.setItem('crewlink_access', session.access_token);
         dispatch({ type: 'TOKEN_REFRESHED', access: session.access_token });
       } else if (event === 'SIGNED_IN') {
         setTimeout(restoreSession, 0);
@@ -78,11 +69,6 @@ export function AuthProvider({ children }) {
 
   const login = async (credentials) => {
     const result = await authApi.login(credentials);
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('crewlink_user', JSON.stringify(result.user));
-      localStorage.setItem('crewlink_access', result.access);
-      localStorage.removeItem('crewlink_refresh');
-    }
     dispatch({ type: 'LOGIN', payload: result });
     return result.user;
   };
@@ -90,16 +76,8 @@ export function AuthProvider({ children }) {
   const register = async (form) => {
     const result = await authApi.register(form);
     if (result.requiresEmailConfirmation) {
-      if (typeof localStorage !== 'undefined') {
-        ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
-      }
       dispatch({ type: 'LOGOUT' });
       return result;
-    }
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('crewlink_user', JSON.stringify(result.user));
-      localStorage.setItem('crewlink_access', result.access);
-      localStorage.removeItem('crewlink_refresh');
     }
     dispatch({ type: 'LOGIN', payload: result });
     return result;
@@ -119,9 +97,6 @@ export function AuthProvider({ children }) {
       signOutError = await authApi.logout();
     } catch (error) {
       signOutError = error;
-    }
-    if (typeof localStorage !== 'undefined') {
-      ['crewlink_user', 'crewlink_access', 'crewlink_refresh'].forEach((key) => localStorage.removeItem(key));
     }
     dispatch({ type: 'LOGOUT' });
     return { locationStopError, signOutError };

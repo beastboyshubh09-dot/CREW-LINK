@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getSupabaseConfigError, isMockMode } from './authConfig.js';
+import { getSupabaseConfigError } from './authConfig.js';
 import { createSupabaseAuth, getAuthErrorMessage, getDashboardPath } from './supabaseAuth.js';
 
 function fakeSupabase({ auth = {}, profile = { id: 'user-1', full_name: 'Crew Member', email: 'member@example.com', role: 'customer' } } = {}) {
@@ -90,7 +90,7 @@ test('surfaces invalid credentials and duplicate registration errors', async () 
     auth: { signInWithPassword: { data: {}, error: { code: 'invalid_credentials', message: 'Invalid login credentials' } } }
   });
   await assert.rejects(createSupabaseAuth(invalid.client).login({ email: 'member@example.com', password: 'wrong' }));
-  assert.equal(getAuthErrorMessage({ code: 'invalid_credentials', message: 'Invalid login credentials' }), 'The email or password is incorrect.');
+  assert.match(getAuthErrorMessage({ code: 'invalid_credentials', message: 'Invalid login credentials' }), /create an account first/);
 
   const duplicate = fakeSupabase({
     auth: { signUp: { data: {}, error: { message: 'User already registered' } } }
@@ -102,6 +102,13 @@ test('surfaces invalid credentials and duplicate registration errors', async () 
     role: 'requester'
   }), (error) => error.message === 'User already registered');
   assert.match(getAuthErrorMessage({ message: 'User already registered' }), /already exists/);
+});
+
+test('explains when Supabase signup fails while saving the new profile', () => {
+  assert.match(
+    getAuthErrorMessage({ message: 'Database error saving new user' }),
+    /Apply both SQL migrations/
+  );
 });
 
 test('restores a persisted session and fails explicitly when its profile is absent', async () => {
@@ -140,9 +147,4 @@ test('requires both public Supabase build variables', () => {
     VITE_SUPABASE_URL: 'https://project.supabase.co',
     VITE_SUPABASE_ANON_KEY: 'public-anon-key'
   }), '');
-});
-
-test('never enables mock mode in production', () => {
-  assert.equal(isMockMode({ DEV: true, VITE_USE_MOCK: 'true' }), true);
-  assert.equal(isMockMode({ DEV: false, PROD: true, VITE_USE_MOCK: 'true' }), false);
 });

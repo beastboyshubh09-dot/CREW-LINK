@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { AUTH_PROVIDER } from '../../api/client';
 import { getAuthErrorMessage, getDashboardPath } from '../../api/supabaseAuth';
 import { authApi } from '../../api/auth';
 
@@ -252,9 +251,7 @@ export default function AuthPage({ mode }) {
                     className="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-forest-50 file:px-3 file:py-1.5 file:font-bold file:text-forest-700"
                   />
                   <span className="mt-1 block text-xs text-slate-500">
-                    {AUTH_PROVIDER === 'supabase'
-                      ? 'Private document upload is not configured for Supabase; this account will remain pending until verification is set up.'
-                      : 'Aadhaar, Voter ID, or Driving License. Kept private.'}
+                    Private document upload is not configured; this account will remain pending until verification is set up.
                   </span>
                 </label>
               </div>
