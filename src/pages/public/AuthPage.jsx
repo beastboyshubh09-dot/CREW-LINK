@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { AUTH_PROVIDER, USE_MOCK } from '../../api/client';
+import { AUTH_PROVIDER } from '../../api/client';
 import { getAuthErrorMessage, getDashboardPath } from '../../api/supabaseAuth';
 import { authApi } from '../../api/auth';
 
@@ -204,22 +204,6 @@ export default function AuthPage({ mode }) {
                 ))}
               </div>
             </fieldset>}
-
-            {!isRegister && USE_MOCK && (
-              <label className="block text-sm font-semibold">
-                Demo role
-                <select
-                  name="role"
-                  value={form.role}
-                  onChange={update}
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3.5 py-3 font-normal capitalize"
-                >
-                  <option value="requester">Customer / Requester</option>
-                  <option value="worker">Worker</option>
-                  <option value="admin">Platform Administrator</option>
-                </select>
-              </label>
-            )}
 
             {isRegister && form.role === 'worker' && (
               <div className="space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">

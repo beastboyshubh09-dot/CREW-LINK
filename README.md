@@ -53,7 +53,7 @@ VITE_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 VITE_RAZORPAY_KEY_ID=rzp_test_your_key_id
 VITE_USE_MOCK=false
 ```
-Mock mode is enabled only in development when `VITE_USE_MOCK=true`. A production build never silently switches to mock authentication; missing Supabase variables are reported as a configuration error.
+Authentication always uses Supabase; demo credentials and mock login/signup have been removed. `VITE_USE_MOCK=true` in development only enables sample data for non-auth app features. Missing Supabase variables are reported as a configuration error, and production does not fall back to mock authentication.
 
 ### 3. Database Migration
 Review and run the SQL migrations in `supabase/migrations/` in order in your Supabase SQL Editor. The later auth-role migration updates the existing profiles trigger/policies; it does not create another profiles table.

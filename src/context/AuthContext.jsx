@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useReducer } from 'react';
 import { authApi } from '../api/auth';
 import { getAuthErrorMessage } from '../api/supabaseAuth';
-import { USE_MOCK } from '../api/client';
 import { workersApi } from '../api/workers';
 
 const AuthContext = createContext(null);
@@ -82,8 +81,7 @@ export function AuthProvider({ children }) {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('crewlink_user', JSON.stringify(result.user));
       localStorage.setItem('crewlink_access', result.access);
-      if (USE_MOCK && result.refresh) localStorage.setItem('crewlink_refresh', result.refresh);
-      else localStorage.removeItem('crewlink_refresh');
+      localStorage.removeItem('crewlink_refresh');
     }
     dispatch({ type: 'LOGIN', payload: result });
     return result.user;
@@ -101,8 +99,7 @@ export function AuthProvider({ children }) {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('crewlink_user', JSON.stringify(result.user));
       localStorage.setItem('crewlink_access', result.access);
-      if (USE_MOCK && result.refresh) localStorage.setItem('crewlink_refresh', result.refresh);
-      else localStorage.removeItem('crewlink_refresh');
+      localStorage.removeItem('crewlink_refresh');
     }
     dispatch({ type: 'LOGIN', payload: result });
     return result;
