@@ -96,6 +96,19 @@ function assignmentStatusToUi(status) {
   }[status] || status;
 }
 
+function mapInvitation(invitation) {
+  return {
+    id: invitation.id,
+    jobId: invitation.job?.job_code || invitation.job_id,
+    type: invitation.job?.category_name || 'Manual Task',
+    distance: invitation.distance_km,
+    duration: invitation.job?.duration_hours,
+    pay: Number(invitation.offered_pay),
+    address: invitation.job?.location_address || 'Address provided on acceptance',
+    expiresAt: new Date(invitation.expires_at).getTime()
+  };
+}
+
 export function createWorkersApi(getClient = getSupabaseClient) {
   return {
   async dashboard() {
@@ -130,16 +143,7 @@ export function createWorkersApi(getClient = getSupabaseClient) {
       online: profile.availability_status === 'available',
       locationSharingEnabled: profile.location_sharing_enabled,
       location: mapLocation(profile.location),
-      requests: invitationsResult.data.map((invitation) => ({
-        id: invitation.id,
-        jobId: invitation.job?.job_code || invitation.job_id,
-        type: invitation.job?.category_name || 'Manual Task',
-        distance: invitation.distance_km,
-        duration: invitation.job?.duration_hours,
-        pay: Number(invitation.offered_pay),
-        address: invitation.job?.location_address || 'Address provided on acceptance',
-        expiresAt: new Date(invitation.expires_at).getTime()
-      }))
+      requests: (invitationsResult.data || []).map(mapInvitation)
     };
   },
 
@@ -256,7 +260,31 @@ export function createWorkersApi(getClient = getSupabaseClient) {
   },
 
   async requests() {
-    return this.dashboard().then((result) => result.requests);
+    const client = getClient();
+    const workerId = await getWorkerId(client);
+    const { data: workerProfile, error: profileError } = await client
+      .from('worker_profiles')
+      .select('user_id')
+      .eq('user_id', workerId)
+      .maybeSingle();
+    if (profileError) {
+      logDevError('workers.requests.profile', profileError);
+      throw new Error(formatApiError(profileError, 'Could not load your worker profile.'));
+    }
+    if (!workerProfile) throw new Error('Your worker profile is missing. Apply the Supabase profile trigger migration.');
+
+    const { data, error } = await client
+      .from('job_invitations')
+      .select('id,job_id,offered_pay,distance_km,expires_at,job:jobs(job_code,category_name,duration_hours,location_address)')
+      .eq('worker_id', workerId)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
+    if (error) {
+      logDevError('workers.requests.invitations', error);
+      throw new Error(formatApiError(error, 'Could not load incoming requests.'));
+    }
+
+    return (data || []).map(mapInvitation);
   },
 
   async activeJob() {
