@@ -18,6 +18,7 @@ function buildQueryStub({ calls, responses }) {
       insert(payload) { ops.action = 'insert'; ops.payload = payload; return chain; },
       update(payload) { ops.action = 'update'; ops.payload = payload; return chain; },
       eq(col, val) { ops.filters.push(['eq', col, val]); return chain; },
+      gt(col, val) { ops.filters.push(['gt', col, val]); return chain; },
       in(col, val) { ops.filters.push(['in', col, val]); return chain; },
       ilike(col, val) { ops.filters.push(['ilike', col, val]); return chain; },
       or(expr) { ops.filters.push(['or', expr]); return chain; },
@@ -189,12 +190,94 @@ test('jobsApi.create builds valid Postgres payload, preserves local time, links 
   assert.equal(insertCall.payload.scheduled_time, '14:30:00');
   assert.equal(insertCall.payload.estimated_total, 1800);
   assert.equal(insertCall.payload.location_geom, 'SRID=4326;POINT(77.641672 12.979734)');
-  assert.deepEqual(rpcCalls, [['confirm_crew_allocation', { p_job_id: JOB_ID, p_worker_ids: [WORKER_ID] }]]);
+  assert.deepEqual(rpcCalls, [
+    ['confirm_crew_allocation', { p_job_id: JOB_ID, p_worker_ids: [WORKER_ID] }],
+    ['dispatch_job_invitations', { p_job_id: JOB_ID }]
+  ]);
   assert.equal(created.status, 'matching');
   assert.equal(created.crew.length, 1);
 });
 
-test('workersApi.profile uses explicit FK hint and activeJob decodes EWKB Point hex location', async () => {
+test('jobsApi.create dispatches invitations even when no workers were selected', async () => {
+  const rpcCalls = [];
+  const client = {
+    auth: { getUser: async () => ({ data: { user: { id: CUSTOMER_ID } }, error: null }) },
+    from: buildQueryStub({
+      calls: [],
+      responses: {
+        categories: { maybeSingle: () => ({ data: null, error: null }) },
+        jobs: { single: (ops) => ({
+          data: {
+            id: JOB_ID,
+            job_code: 'CL-2503',
+            category_name: ops.payload.category_name,
+            title: ops.payload.title,
+            description: ops.payload.description,
+            workers_needed: ops.payload.workers_needed,
+            duration_hours: ops.payload.duration_hours,
+            scheduled_date: ops.payload.scheduled_date,
+            scheduled_time: ops.payload.scheduled_time,
+            location_lat: ops.payload.location_lat,
+            location_lng: ops.payload.location_lng,
+            location_address: ops.payload.location_address,
+            status: 'pending_crew',
+            estimated_total: ops.payload.estimated_total,
+            crew_allocated_count: 0,
+            created_at: '2026-12-08T11:00:00Z',
+            job_assignments: []
+          },
+          error: null
+        }) }
+      }
+    }),
+    rpc: async (name, args) => {
+      rpcCalls.push([name, args]);
+      return { data: { job_id: JOB_ID, invited_count: 2 }, error: null };
+    }
+  };
+  const api = createJobsApi(() => client);
+
+  const job = await api.create({
+    type: 'Warehouse loading',
+    description: 'Load boxes at the warehouse',
+    workers: 2,
+    duration: 3,
+    date: '2026-12-20T14:30',
+    location: { lat: 12.9716, lng: 74.842, address: 'Mangaluru' },
+    search_radius_km: 10,
+    worker_ids: []
+  });
+
+  assert.deepEqual(rpcCalls, [['dispatch_job_invitations', { p_job_id: JOB_ID }]]);
+  assert.equal(job.id, JOB_ID);
+  assert.equal(job.status, 'matching');
+});
+
+test('jobsApi.match dispatches a persisted matching job without reposting it', async () => {
+  const rpcCalls = [];
+  const client = {
+    rpc: async (name, args) => {
+      rpcCalls.push([name, args]);
+      return { data: { job_id: JOB_ID, invited_count: 1 }, error: null };
+    }
+  };
+
+  assert.deepEqual(await createJobsApi(() => client).match(JOB_ID), { job_id: JOB_ID, invited_count: 1 });
+  assert.deepEqual(rpcCalls, [['dispatch_job_invitations', { p_job_id: JOB_ID }]]);
+});
+
+test('workersApi.nearby and requests tests are separate from assigned worker jobs', () => {
+  assert.equal(typeof createWorkersApi, 'function');
+});
+
+test('LocationMap.jsx does not nest a <form> inside PostJob <form>', () => {
+  const mapSource = fs.readFileSync('src/components/map/LocationMap.jsx', 'utf8');
+  assert.equal(/<form[\s>]/.test(mapSource), false, 'LocationMap must not render a <form> element');
+  assert.match(mapSource, /id="map-pincode"/);
+  assert.match(mapSource, /lookupIndianPincode/);
+});
+
+test('workersApi.profile uses explicit FK hint and activeJob decodes EWKB Point hex', async () => {
   const calls = [];
   // Little-endian EWKB Point (SRID=4326) for lng=77.6416716, lat=12.9797342
   const buf = new ArrayBuffer(25);

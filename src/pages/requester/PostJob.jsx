@@ -25,11 +25,11 @@ export default function PostJob() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const hasLocation = isValidCoordinate(form.location);
-  const locationKey = `${form.location.lat ?? ''}:${form.location.lng ?? ''}:${radiusKm}:${form.type}`;
+  const locationKey = `${form.location.lat ?? ''}:${form.location.lng ?? ''}:${radiusKm}:${form.type}:${form.date.slice(0, 10)}`;
 
   const workersQuery = useQuery({
     queryKey: ['nearby-workers', locationKey],
-    queryFn: () => workersApi.nearby(form.location, radiusKm, [form.type]),
+    queryFn: () => workersApi.nearby(form.location, radiusKm, [form.type], form.date || undefined),
     enabled: hasLocation,
     staleTime: 30_000,
     refetchInterval: 30_000

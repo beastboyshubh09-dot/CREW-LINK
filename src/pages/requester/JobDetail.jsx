@@ -24,6 +24,15 @@ export default function JobDetail() {
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['job', jobId] }); queryClient.invalidateQueries({ queryKey: ['jobs'] }); toast('Job cancelled.'); },
     onError: (mutationError) => toast(mutationError.message || 'Could not cancel this job.', 'error')
   });
+  const match = useMutation({
+    mutationFn: () => jobsApi.match(jobId),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ['job', jobId] });
+      queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      toast(result.invited_count ? `Sent ${result.invited_count} worker invitation${result.invited_count === 1 ? '' : 's'}.` : 'No new eligible workers were found for this job.');
+    },
+    onError: (mutationError) => toast(mutationError.message || 'Could not match this job to nearby workers.', 'error')
+  });
   const review = useMutation({
     mutationFn: () => jobsApi.review(jobId, { workers: ratings, comment }),
     onSuccess: () => toast('Thanks for supporting your crew with a review.'),
@@ -70,6 +79,15 @@ export default function JobDetail() {
           </p>
         </div>
         <div className="flex gap-2">
+          {job.status === 'matching' && (
+            <button
+              onClick={() => match.mutate()}
+              disabled={match.isPending}
+              className="rounded-lg border border-forest-200 bg-white px-4 py-2.5 text-sm font-bold text-forest-700 transition hover:bg-forest-50 disabled:opacity-60"
+            >
+              {match.isPending ? 'Finding workers…' : 'Find workers'}
+            </button>
+          )}
           {job.status === 'completed' && (
             <button
               onClick={() => payment.mutate()}

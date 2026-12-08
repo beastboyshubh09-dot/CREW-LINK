@@ -120,6 +120,7 @@ export function createWorkersApi(getClient = getSupabaseClient) {
         .select('*, job:jobs(*)')
         .eq('worker_id', workerId)
         .eq('status', 'pending')
+        .gt('expires_at', new Date().toISOString())
         .order('created_at', { ascending: false }),
       getAssignments(client, workerId)
     ]);
@@ -228,7 +229,7 @@ export function createWorkersApi(getClient = getSupabaseClient) {
     return { updated: Boolean(data), last_location_update: data ? now : null };
   },
 
-  async nearby(location, radiusKm = 15, skills = []) {
+  async nearby(location, radiusKm = 15, skills = [], scheduledDate) {
     const targetCoords = extractCoordinates(location);
     if (!targetCoords) return [];
 
@@ -237,7 +238,7 @@ export function createWorkersApi(getClient = getSupabaseClient) {
       p_lng: targetCoords.lng,
       p_radius_km: radiusKm,
       p_category_name: skills[0] || null,
-      p_scheduled_date: new Date().toISOString().split('T')[0],
+      p_scheduled_date: scheduledDate ? String(scheduledDate).slice(0, 10) : new Date().toISOString().split('T')[0],
       p_limit: 25
     });
     if (error) {
@@ -248,7 +249,6 @@ export function createWorkersApi(getClient = getSupabaseClient) {
     return (data || []).map((worker) => ({
       id: worker.worker_id,
       name: worker.full_name,
-      phone: worker.phone,
       rating: Number(worker.rating),
       jobs: worker.completed_jobs,
       skills: worker.skills,
@@ -278,6 +278,7 @@ export function createWorkersApi(getClient = getSupabaseClient) {
       .select('id,job_id,offered_pay,distance_km,expires_at,job:jobs(job_code,category_name,duration_hours,location_address)')
       .eq('worker_id', workerId)
       .eq('status', 'pending')
+      .gt('expires_at', new Date().toISOString())
       .order('created_at', { ascending: false });
     if (error) {
       logDevError('workers.requests.invitations', error);
@@ -334,24 +335,16 @@ export function createWorkersApi(getClient = getSupabaseClient) {
 
   async respond(requestId, decision) {
     const client = getClient();
-    const workerId = await getWorkerId(client);
-    const { data, error } = await client
-      .from('job_invitations')
-      .update({
-        status: decision === 'accept' ? 'accepted' : 'declined',
-        responded_at: new Date().toISOString()
-      })
-      .eq('id', requestId)
-      .eq('worker_id', workerId)
-      .eq('status', 'pending')
-      .select('id')
-      .maybeSingle();
+    if (!['accept', 'decline'].includes(decision)) throw new Error('Choose whether to accept or decline this invitation.');
+    const { data, error } = await client.rpc('respond_to_job_invitation', {
+      p_invitation_id: requestId,
+      p_decision: decision
+    });
     if (error) {
       logDevError('workers.respond', error);
       throw new Error(formatApiError(error, 'Could not respond to this invitation.'));
     }
-    if (!data) throw new Error('This request has expired or is no longer available.');
-    return { success: true, decision };
+    return data;
   },
 
   async updateJob(jobId, status) {

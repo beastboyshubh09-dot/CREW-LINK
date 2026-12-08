@@ -91,6 +91,19 @@ function mapJob(job) {
   };
 }
 
+async function fetchJob(client, id) {
+  const { data, error } = await client
+    .from('jobs')
+    .select(jobSelect)
+    .eq('id', id)
+    .maybeSingle();
+  if (error) {
+    logDevError('jobs.get', error);
+    throw new Error(formatApiError(error, 'Could not load job details.'));
+  }
+  return data ? mapJob(data) : null;
+}
+
 export function createJobsApi(getClient = getSupabaseClient) {
   return {
   async list({ status, search } = {}) {
@@ -133,16 +146,19 @@ export function createJobsApi(getClient = getSupabaseClient) {
     if (!id || !UUID_REGEX.test(String(id))) {
       return null;
     }
-    const { data, error } = await getClient()
-      .from('jobs')
-      .select(jobSelect)
-      .eq('id', id)
-      .maybeSingle();
-    if (error) {
-      logDevError('jobs.get', error);
-      throw new Error(formatApiError(error, 'Could not load job details.'));
+    return fetchJob(getClient(), id);
+  },
+
+  async match(id) {
+    if (!id || !UUID_REGEX.test(String(id))) {
+      throw new Error('Invalid job identifier.');
     }
-    return data ? mapJob(data) : null;
+    const { data, error } = await getClient().rpc('dispatch_job_invitations', { p_job_id: id });
+    if (error) {
+      logDevError('jobs.match', error);
+      throw new Error(formatApiError(error, 'Could not match this job to nearby workers.'));
+    }
+    return data;
   },
 
   async create(payload) {
@@ -229,9 +245,15 @@ export function createJobsApi(getClient = getSupabaseClient) {
         logDevError('jobs.create.allocate', allocationError);
         throw new Error(formatApiError(allocationError, 'Job was created, but crew allocation failed.'));
       }
-      const updated = await this.get(job.id);
-      if (updated) return updated;
     }
+
+    const { error: matchingError } = await client.rpc('dispatch_job_invitations', { p_job_id: job.id });
+    if (matchingError) {
+      logDevError('jobs.create.match', matchingError);
+      throw new Error(formatApiError(matchingError, 'Job was posted, but nearby worker matching could not be completed.'));
+    }
+
+    if (validWorkerIds.length) return (await fetchJob(client, job.id)) || mapJob(job);
 
     return mapJob(job);
   },

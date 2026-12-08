@@ -35,7 +35,9 @@ test('workersApi.requests works as a detached query function without dashboard d
   assert.deepEqual(await queryFn(), []);
   assert.deepEqual(calls.map(({ table }) => table), ['worker_profiles', 'job_invitations']);
   assert.deepEqual(calls[0].filters, [['user_id', WORKER_ID]]);
-  assert.deepEqual(calls[1].filters, [['worker_id', WORKER_ID], ['status', 'pending']]);
+  assert.deepEqual(calls[1].filters.slice(0, 2), [['worker_id', WORKER_ID], ['status', 'pending']]);
+  assert.deepEqual(calls[1].filters[2], ['gt', 'expires_at', calls[1].filters[2][2]]);
+  assert.ok(Number.isFinite(Date.parse(calls[1].filters[2][2])));
 });
 
 test('workersApi.requests maps pending invitations for the authenticated worker', async () => {
@@ -87,4 +89,47 @@ test('workersApi.requests reports Supabase invitation query errors', async () =>
   const api = createWorkersApi(() => client);
 
   await assert.rejects(() => api.requests(), /permission denied/);
+});
+
+test('workersApi.nearby matches against the requested work date', async () => {
+  const rpcCalls = [];
+  const client = {
+    rpc: async (name, args) => {
+      rpcCalls.push([name, args]);
+      return { data: [], error: null };
+    }
+  };
+  const api = createWorkersApi(() => client);
+
+  await api.nearby({ lat: 12.9716, lng: 74.842 }, 10, ['Warehouse loading'], '2026-12-20T14:30');
+
+  assert.deepEqual(rpcCalls, [['find_eligible_workers', {
+    p_lat: 12.9716,
+    p_lng: 74.842,
+    p_radius_km: 10,
+    p_category_name: 'Warehouse loading',
+    p_scheduled_date: '2026-12-20',
+    p_limit: 25
+  }]]);
+});
+
+test('workersApi.respond delegates the authenticated decision to the atomic RPC', async () => {
+  const rpcCalls = [];
+  const client = {
+    rpc: async (name, args) => {
+      rpcCalls.push([name, args]);
+      return { data: { success: true, decision: 'accept', job_id: 'job-1' }, error: null };
+    }
+  };
+  const api = createWorkersApi(() => client);
+
+  assert.deepEqual(await api.respond('invitation-1', 'accept'), {
+    success: true,
+    decision: 'accept',
+    job_id: 'job-1'
+  });
+  assert.deepEqual(rpcCalls, [['respond_to_job_invitation', {
+    p_invitation_id: 'invitation-1',
+    p_decision: 'accept'
+  }]]);
 });

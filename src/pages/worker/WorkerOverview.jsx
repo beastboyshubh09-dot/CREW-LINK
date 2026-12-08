@@ -237,13 +237,22 @@ export function RequestCard({ request }) {
   const respond = useMutation({
     mutationFn: (decision) => workersApi.respond(request.id, decision),
     onSuccess: (result) => {
+      if (!result?.success) {
+        queryClient.invalidateQueries({ queryKey: ['worker-requests'] });
+        toast(result?.message || 'This request is no longer available.', 'error');
+        return;
+      }
       setDone(true);
       queryClient.invalidateQueries({ queryKey: ['worker-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['worker-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['worker-active-job'] });
       toast(result.decision === 'accept' ? 'Job accepted. Opening your active job.' : 'Request declined.');
       if (result.decision === 'accept') navigate('/app/worker/active');
     },
-    onError: (mutationError) => toast(mutationError.message || 'Could not record your response.', 'error')
+    onError: (mutationError) => {
+      queryClient.invalidateQueries({ queryKey: ['worker-requests'] });
+      toast(mutationError.message || 'Could not record your response.', 'error');
+    }
   });
 
   return (
