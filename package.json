@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "test": "node --test src/utils/location.test.js src/utils/allocation.test.js src/api/auth.test.js",
+    "test": "node --test src/utils/location.test.js src/utils/allocation.test.js src/utils/pincode.test.js src/api/auth.test.js src/api/jobs.test.js src/api/relationships.test.js",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

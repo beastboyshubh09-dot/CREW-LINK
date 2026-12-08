@@ -7,9 +7,14 @@ import LocationMap from '../../components/map/LocationMap';
 import { useToast } from '../../context/ToastContext';
 import { formatDistance, isValidCoordinate } from '../../utils/location';
 
-const initialLocation = { lat: null, lng: null, address: '' };
-const today = new Date().toISOString().slice(0, 16);
+const initialLocation = { lat: null, lng: null, address: '', city: '', state: '', pincode: '' };
 const searchRadii = [2, 5, 10, 25];
+
+function localDateTimeMin() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
 
 export default function PostJob() {
   const [form, setForm] = useState({ type: 'Home shifting', description: '', workers: 2, duration: 2, date: '', location: initialLocation });
@@ -72,17 +77,30 @@ export default function PostJob() {
   function submit(event) {
     event.preventDefault();
     const next = {};
+    const workersNeeded = Math.trunc(Number(form.workers));
+    const durationHours = Math.trunc(Number(form.duration));
+    if (!Number.isInteger(workersNeeded) || workersNeeded < 1 || workersNeeded > 20) {
+      next.workers = 'Choose between 1 and 20 workers.';
+    }
+    if (!Number.isInteger(durationHours) || durationHours < 1 || durationHours > 12) {
+      next.duration = 'Choose a duration between 1 and 12 hours.';
+    }
     if (form.description.trim().length < 10) next.description = 'Add a few details so your crew knows what to expect.';
-    if (!form.date || new Date(form.date) < new Date()) next.date = 'Choose a future date and time.';
-    if (!form.location.address || !isValidCoordinate(form.location)) next.location = 'Search for an address or pin the pickup on the map.';
+    const parsedDate = form.date ? new Date(form.date) : null;
+    if (!form.date || !parsedDate || Number.isNaN(parsedDate.getTime()) || parsedDate < new Date()) {
+      next.date = 'Choose a future date and time.';
+    }
+    if (!form.location.address?.trim() || !isValidCoordinate(form.location)) {
+      next.location = 'Search for an address, look up a PIN code, or pin the pickup on the map.';
+    }
     setErrors(next);
     if (Object.keys(next).length) return;
 
     mutation.mutate({
       ...form,
-      workers: Number(form.workers),
-      duration: Number(form.duration),
-      date: new Date(form.date).toISOString(),
+      workers: workersNeeded,
+      duration: durationHours,
+      date: form.date,
       job_latitude: Number(form.location.lat),
       job_longitude: Number(form.location.lng),
       job_address: form.location.address,
@@ -178,7 +196,7 @@ export default function PostJob() {
               <input
                 required
                 type="datetime-local"
-                min={today}
+                min={localDateTimeMin()}
                 value={form.date}
                 onChange={(event) => update('date', event.target.value)}
                 className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-3 sm:max-w-sm focus:border-forest-600 focus:outline-none"
@@ -193,6 +211,27 @@ export default function PostJob() {
                 selectable
                 height={280}
               />
+              {hasLocation && (
+                <div className="mt-3 grid gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs sm:grid-cols-4">
+                  <div className="sm:col-span-2">
+                    <span className="font-bold uppercase tracking-wide text-slate-400">Address</span>
+                    <p className="mt-0.5 font-medium text-slate-700">{form.location.address}</p>
+                  </div>
+                  <div>
+                    <span className="font-bold uppercase tracking-wide text-slate-400">City / State</span>
+                    <p className="mt-0.5 font-medium text-slate-700">
+                      {[form.location.city, form.location.state].filter(Boolean).join(', ') || '—'}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="font-bold uppercase tracking-wide text-slate-400">PIN &amp; Coords</span>
+                    <p className="mt-0.5 font-medium text-slate-700">
+                      {form.location.pincode ? `${form.location.pincode} · ` : ''}
+                      {Number(form.location.lat).toFixed(4)}, {Number(form.location.lng).toFixed(4)}
+                    </p>
+                  </div>
+                </div>
+              )}
               {errors.location && <p className="mt-2 text-xs text-rose-700">{errors.location}</p>}
               <p className="mt-2 text-xs text-slate-400">
                 Allow GPS or search an Indian area, city or PIN code; adjust the pin by clicking the map.

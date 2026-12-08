@@ -1,9 +1,13 @@
 import { getSupabaseClient } from '../lib/supabase.js';
+import { formatApiError, logDevError } from '../utils/errors.js';
 import { extractCoordinates } from '../utils/location.js';
 
 async function getWorkerId(client) {
   const { data, error } = await client.auth.getUser();
-  if (error) throw error;
+  if (error) {
+    logDevError('workers.auth', error);
+    throw new Error(formatApiError(error, 'Sign in to access your worker account.'));
+  }
   if (!data.user) throw new Error('Sign in to access your worker account.');
   return data.user.id;
 }
@@ -14,13 +18,43 @@ async function getAssignments(client, workerId) {
     .select('id,worker_pay,status,assigned_at,completed_at,job:jobs(job_code,category_name,scheduled_date)')
     .eq('worker_id', workerId)
     .order('assigned_at', { ascending: false });
-  if (error) throw error;
-  return data;
+  if (error) {
+    logDevError('workers.assignments', error);
+    throw new Error(formatApiError(error, 'Could not load worker assignments.'));
+  }
+  return data || [];
+}
+
+function decodeEwkbPoint(hex) {
+  if (typeof hex !== 'string' || !/^[0-9a-f]+$/i.test(hex) || hex.length < 42) return null;
+  try {
+    const bytes = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    }
+    const view = new DataView(bytes.buffer);
+    const littleEndian = view.getUint8(0) === 1;
+    const type = view.getUint32(1, littleEndian);
+    const hasSrid = (type & 0x20000000) !== 0;
+    const geomType = type & 0xff;
+    if (geomType !== 1) return null;
+    const offset = hasSrid ? 9 : 5;
+    if (bytes.length < offset + 16) return null;
+    const lng = view.getFloat64(offset, littleEndian);
+    const lat = view.getFloat64(offset + 8, littleEndian);
+    return extractCoordinates({ lat, lng });
+  } catch {
+    return null;
+  }
 }
 
 function mapLocation(value) {
   if (value?.type === 'Point' && Array.isArray(value.coordinates)) {
-    return { lat: Number(value.coordinates[1]), lng: Number(value.coordinates[0]) };
+    return extractCoordinates({ lat: value.coordinates[1], lng: value.coordinates[0] });
+  }
+  if (typeof value === 'string') {
+    const ewkb = decodeEwkbPoint(value.trim());
+    if (ewkb) return ewkb;
   }
   return extractCoordinates(value);
 }
@@ -62,9 +96,10 @@ function assignmentStatusToUi(status) {
   }[status] || status;
 }
 
-export const workersApi = {
+export function createWorkersApi(getClient = getSupabaseClient) {
+  return {
   async dashboard() {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const [profileResult, invitationsResult, assignments] = await Promise.all([
       client.from('worker_profiles').select('*').eq('user_id', workerId).single(),
@@ -75,8 +110,14 @@ export const workersApi = {
         .order('created_at', { ascending: false }),
       getAssignments(client, workerId)
     ]);
-    if (profileResult.error) throw profileResult.error;
-    if (invitationsResult.error) throw invitationsResult.error;
+    if (profileResult.error) {
+      logDevError('workers.dashboard.profile', profileResult.error);
+      throw new Error(formatApiError(profileResult.error, 'Could not load worker profile.'));
+    }
+    if (invitationsResult.error) {
+      logDevError('workers.dashboard.invitations', invitationsResult.error);
+      throw new Error(formatApiError(invitationsResult.error, 'Could not load nearby job invitations.'));
+    }
 
     const profile = profileResult.data;
     const earnings = earningsSummary(assignments);
@@ -103,60 +144,72 @@ export const workersApi = {
   },
 
   async setAvailability(online, location) {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const updatePayload = {
       availability_status: online ? 'available' : 'offline',
       location_sharing_enabled: online,
       updated_at: new Date().toISOString()
     };
-    if (location) {
+    if (!online) {
+      updatePayload.location = null;
+      updatePayload.last_location_update = null;
+    } else if (location) {
       const coords = extractCoordinates(location);
       if (coords) {
-        updatePayload.location = `POINT(${coords.lng} ${coords.lat})`;
+        updatePayload.location = `SRID=4326;POINT(${coords.lng} ${coords.lat})`;
         updatePayload.last_location_update = new Date().toISOString();
       }
     }
 
     const { data, error } = await client.from('worker_profiles').update(updatePayload).eq('user_id', workerId).select('user_id').maybeSingle();
-    if (error) throw error;
+    if (error) {
+      logDevError('workers.setAvailability', error);
+      throw new Error(formatApiError(error, 'Could not update availability.'));
+    }
     if (!data) throw new Error('Worker profile was not found or could not be updated.');
-    return { online, location_sharing_enabled: online, location };
+    return { online, location_sharing_enabled: online, location: online ? location : null };
   },
 
   async setLocationSharing(enabled, location) {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const updatePayload = {
       location_sharing_enabled: enabled,
       availability_status: enabled ? 'available' : 'offline',
       updated_at: new Date().toISOString()
     };
-    if (location) {
+    if (!enabled) {
+      updatePayload.location = null;
+      updatePayload.last_location_update = null;
+    } else if (location) {
       const coords = extractCoordinates(location);
       if (coords) {
-        updatePayload.location = `POINT(${coords.lng} ${coords.lat})`;
+        updatePayload.location = `SRID=4326;POINT(${coords.lng} ${coords.lat})`;
         updatePayload.last_location_update = new Date().toISOString();
       }
     }
 
     const { data, error } = await client.from('worker_profiles').update(updatePayload).eq('user_id', workerId).select('user_id').maybeSingle();
-    if (error) throw error;
+    if (error) {
+      logDevError('workers.setLocationSharing', error);
+      throw new Error(formatApiError(error, 'Could not update location sharing.'));
+    }
     if (!data) throw new Error('Worker profile was not found or could not be updated.');
-    return { enabled, location };
+    return { enabled, location: enabled ? location : null };
   },
 
   async updateLocation(location) {
     const coords = extractCoordinates(location);
     if (!coords) return { updated: false };
 
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const now = new Date().toISOString();
     const { data, error } = await client
       .from('worker_profiles')
       .update({
-        location: `POINT(${coords.lng} ${coords.lat})`,
+        location: `SRID=4326;POINT(${coords.lng} ${coords.lat})`,
         last_location_update: now,
         updated_at: now
       })
@@ -164,7 +217,10 @@ export const workersApi = {
       .eq('location_sharing_enabled', true)
       .select('user_id')
       .maybeSingle();
-    if (error) throw error;
+    if (error) {
+      logDevError('workers.updateLocation', error);
+      throw new Error(formatApiError(error, 'Could not update your live location.'));
+    }
     return { updated: Boolean(data), last_location_update: data ? now : null };
   },
 
@@ -172,7 +228,7 @@ export const workersApi = {
     const targetCoords = extractCoordinates(location);
     if (!targetCoords) return [];
 
-    const { data, error } = await getSupabaseClient().rpc('find_eligible_workers', {
+    const { data, error } = await getClient().rpc('find_eligible_workers', {
       p_lat: targetCoords.lat,
       p_lng: targetCoords.lng,
       p_radius_km: radiusKm,
@@ -180,7 +236,10 @@ export const workersApi = {
       p_scheduled_date: new Date().toISOString().split('T')[0],
       p_limit: 25
     });
-    if (error) throw error;
+    if (error) {
+      logDevError('workers.nearby', error);
+      throw new Error(formatApiError(error, 'Could not load nearby available workers.'));
+    }
 
     return (data || []).map((worker) => ({
       id: worker.worker_id,
@@ -201,17 +260,27 @@ export const workersApi = {
   },
 
   async activeJob() {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
-    const { data: assignment, error } = await client
-      .from('job_assignments')
-      .select('*, job:jobs(*)')
-      .eq('worker_id', workerId)
-      .in('status', ['assigned', 'checked_in', 'in_progress'])
-      .order('assigned_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
+    const [{ data: assignment, error }, { data: workerProfile }] = await Promise.all([
+      client
+        .from('job_assignments')
+        .select('*, job:jobs(*)')
+        .eq('worker_id', workerId)
+        .in('status', ['assigned', 'checked_in', 'in_progress'])
+        .order('assigned_at', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      client
+        .from('worker_profiles')
+        .select('location')
+        .eq('user_id', workerId)
+        .maybeSingle()
+    ]);
+    if (error) {
+      logDevError('workers.activeJob', error);
+      throw new Error(formatApiError(error, 'Could not load your active job.'));
+    }
     if (!assignment?.job) return null;
 
     const job = assignment.job;
@@ -221,12 +290,14 @@ export const workersApi = {
       type: job.category_name,
       title: job.title,
       description: job.description,
+      duration: job.duration_hours,
       date: `${job.scheduled_date}T${job.scheduled_time}`,
       location: {
         lat: Number(job.location_lat),
         lng: Number(job.location_lng),
         address: job.location_address
       },
+      workerLocation: mapLocation(workerProfile?.location),
       status: assignmentStatusToUi(assignment.status),
       pay: Number(assignment.worker_pay),
       workerStatus: assignment.status
@@ -234,7 +305,7 @@ export const workersApi = {
   },
 
   async respond(requestId, decision) {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const { data, error } = await client
       .from('job_invitations')
@@ -247,13 +318,16 @@ export const workersApi = {
       .eq('status', 'pending')
       .select('id')
       .maybeSingle();
-    if (error) throw error;
+    if (error) {
+      logDevError('workers.respond', error);
+      throw new Error(formatApiError(error, 'Could not respond to this invitation.'));
+    }
     if (!data) throw new Error('This request has expired or is no longer available.');
     return { success: true, decision };
   },
 
   async updateJob(jobId, status) {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const databaseStatus = {
       arrived: 'checked_in',
@@ -270,38 +344,48 @@ export const workersApi = {
       .eq('worker_id', workerId)
       .select('job_id')
       .maybeSingle();
-    if (error) throw error;
+    if (error) {
+      logDevError('workers.updateJob', error);
+      throw new Error(formatApiError(error, 'Could not update job progress.'));
+    }
     if (!data) throw new Error('Job assignment was not found or you do not have permission to update it.');
     return { jobId, status };
   },
 
   async earnings() {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     return earningsSummary(await getAssignments(client, workerId));
   },
 
   async profile() {
-    const client = getSupabaseClient();
+    const client = getClient();
     const workerId = await getWorkerId(client);
     const { data, error } = await client
       .from('profiles')
-      .select('id,full_name,email,phone,worker:worker_profiles(*)')
+      .select('id,full_name,email,phone,worker:worker_profiles!worker_profiles_user_id_fkey(*)')
       .eq('id', workerId)
       .single();
-    if (error) throw error;
-    if (!data.worker) throw new Error('Your worker profile is missing. Apply the Supabase profile trigger migration.');
+    if (error) {
+      logDevError('workers.profile', error);
+      throw new Error(formatApiError(error, 'Could not load your worker profile.'));
+    }
+    const worker = Array.isArray(data?.worker) ? data.worker[0] : data?.worker;
+    if (!worker) throw new Error('Your worker profile is missing. Apply the Supabase profile trigger migration.');
 
     return {
       id: data.id,
       name: data.full_name,
       email: data.email,
       phone: data.phone,
-      rating: Number(data.worker.rating),
-      jobs: data.worker.completed_jobs,
-      status: data.worker.verification_status,
-      skills: data.worker.skills,
-      is_crew_leader: data.worker.is_crew_leader
+      rating: Number(worker.rating),
+      jobs: worker.completed_jobs,
+      status: worker.verification_status,
+      skills: worker.skills,
+      is_crew_leader: worker.is_crew_leader
     };
   }
-};
+  };
+}
+
+export const workersApi = createWorkersApi();

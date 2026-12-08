@@ -18,13 +18,21 @@ export default function JobDetail() {
   const toast = useToast();
   const [ratings, setRatings] = useState({});
   const [comment, setComment] = useState('');
-  const { data: job, isLoading, isError, refetch } = useQuery({ queryKey: ['job', jobId], queryFn: () => jobsApi.get(jobId) });
-  const cancel = useMutation({ mutationFn: () => jobsApi.cancel(jobId), onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['job', jobId] }); queryClient.invalidateQueries({ queryKey: ['jobs'] }); toast('Job cancelled.'); } });
-  const review = useMutation({ mutationFn: () => jobsApi.review(jobId, { workers: ratings, comment }), onSuccess: () => toast('Thanks for supporting your crew with a review.') });
+  const { data: job, isLoading, isError, error, refetch } = useQuery({ queryKey: ['job', jobId], queryFn: () => jobsApi.get(jobId) });
+  const cancel = useMutation({
+    mutationFn: () => jobsApi.cancel(jobId),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['job', jobId] }); queryClient.invalidateQueries({ queryKey: ['jobs'] }); toast('Job cancelled.'); },
+    onError: (mutationError) => toast(mutationError.message || 'Could not cancel this job.', 'error')
+  });
+  const review = useMutation({
+    mutationFn: () => jobsApi.review(jobId, { workers: ratings, comment }),
+    onSuccess: () => toast('Thanks for supporting your crew with a review.'),
+    onError: (mutationError) => toast(mutationError.message || 'Could not submit your review.', 'error')
+  });
   const payment = useMutation({ mutationFn: () => paymentsApi.pay(job), onSuccess: () => toast('Payment completed. Thanks for using CrewLink.'), onError: (error) => toast(error.message || 'Payment could not be completed.', 'error') });
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-12 w-64"/><Skeleton className="h-64"/></div>;
-  if (isError) return <ErrorState onRetry={refetch}/>;
+  if (isError) return <ErrorState error={error} title="Could not load job details." onRetry={refetch}/>;
   if (!job) return <div className="py-16 text-center"><h1 className="font-display text-2xl font-extrabold">Job not found</h1><Link to="/app/requester/jobs" className="mt-3 inline-block font-bold text-forest-700">Back to jobs</Link></div>;
 
   const currentIndex = timeline.indexOf(job.status);
