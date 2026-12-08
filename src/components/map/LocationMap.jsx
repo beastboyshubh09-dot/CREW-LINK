@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { distanceInKm, extractCoordinates, formatDistance, getBrowserLocation, isValidCoordinate } from '../../utils/location';
+import {
+  lookupIndianAddress,
+  lookupIndianPincode,
+  reverseLookupIndianAddress,
+  validateIndianPincode
+} from '../../utils/pincode';
 import GoogleMapView from './GoogleMapView';
 
 const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
@@ -9,50 +15,6 @@ const googleMapsApiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
 const tileUrl = import.meta.env.VITE_MAP_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const nominatimUrl = (import.meta.env.VITE_NOMINATIM_URL || 'https://nominatim.openstreetmap.org').replace(/\/$/, '');
 const osrmUrl = (import.meta.env.VITE_OSRM_URL || 'https://router.project-osrm.org').replace(/\/$/, '');
-
-let lastNominatimRequest = 0;
-let nominatimQueue = Promise.resolve();
-
-function fetchNominatim(url, options = {}) {
-  const request = nominatimQueue.then(async () => {
-    const waitMs = Math.max(0, 1100 - (Date.now() - lastNominatimRequest));
-    if (waitMs) await new Promise((resolve) => setTimeout(resolve, waitMs));
-    lastNominatimRequest = Date.now();
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8_000);
-    try {
-      const response = await fetch(url, { ...options, signal: controller.signal });
-      return response;
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  });
-  nominatimQueue = request.then(() => undefined, () => undefined);
-  return request;
-}
-
-async function lookupAddress(location, reverse = false) {
-  const params = new URLSearchParams(reverse
-    ? { format: 'jsonv2', lat: String(location.lat), lon: String(location.lng), addressdetails: '1' }
-    : { format: 'jsonv2', limit: '1', addressdetails: '1', countrycodes: 'in', q: location });
-
-  const response = await fetchNominatim(`${nominatimUrl}/${reverse ? 'reverse' : 'search'}?${params}`);
-  if (!response.ok) throw new Error('Address lookup service is unavailable.');
-  const rawData = await response.json();
-  const result = reverse ? rawData : (Array.isArray(rawData) ? rawData[0] : null);
-  if (!result || !result.lat || !result.lon) return null;
-
-  const parts = result.address || {};
-  const city = parts.city || parts.town || parts.village || parts.municipality || parts.county || parts.state_district || parts.suburb || '';
-  return {
-    lat: Number(result.lat),
-    lng: Number(result.lon),
-    address: result.display_name,
-    city,
-    state: parts.state || '',
-    pincode: parts.postcode || ''
-  };
-}
 
 function markerIcon(kind = 'customer') {
   return L.divIcon({
@@ -201,13 +163,19 @@ export default function LocationMap(props) {
     valueKind = 'customer'
   } = props;
   const [query, setQuery] = useState('');
+  const [pincodeQuery, setPincodeQuery] = useState(value?.pincode || '');
   const [searching, setSearching] = useState(false);
+  const [lookingUpPincode, setLookingUpPincode] = useState(false);
   const [locating, setLocating] = useState(false);
   const [reverseGeocoding, setReverseGeocoding] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [routeInfo, setRouteInfo] = useState(null);
   const [flyToTarget, setFlyToTarget] = useState(null);
   const addressLookupId = useRef(0);
+
+  useEffect(() => {
+    if (value?.pincode) setPincodeQuery(value.pincode);
+  }, [value?.pincode]);
 
   // Normalize mapMarker from value
   const mapMarkerCoords = extractCoordinates(value);
@@ -266,8 +234,9 @@ export default function LocationMap(props) {
     // Reverse lookup to obtain detailed address
     setReverseGeocoding(true);
     try {
-      const details = await lookupAddress(coords, true);
+      const details = await reverseLookupIndianAddress(coords, { nominatimUrl });
       if (details && lookupId === addressLookupId.current) {
+        if (details.pincode) setPincodeQuery(details.pincode);
         onChange?.({ ...details, ...coords });
       }
     } catch {
@@ -282,27 +251,58 @@ export default function LocationMap(props) {
   }
 
   async function search(event) {
-    event.preventDefault();
-    if (!query.trim()) return;
+    event?.preventDefault?.();
+    if (!query.trim()) {
+      setSearchError('Enter an Indian area, city, or 6-digit PIN code.');
+      return;
+    }
     setSearching(true);
     setSearchError('');
     const lookupId = ++addressLookupId.current;
     try {
-      const result = await lookupAddress(query.trim());
+      const result = await lookupIndianAddress(query.trim(), { nominatimUrl });
       if (lookupId !== addressLookupId.current) return;
       if (!result) {
         setSearchError('No matching Indian address found. Try a nearby landmark, area, or PIN code.');
       } else {
+        if (result.pincode) setPincodeQuery(result.pincode);
         setFlyToTarget({ lat: result.lat, lng: result.lng });
         onChange?.(result);
       }
-    } catch {
+    } catch (error) {
       if (lookupId === addressLookupId.current) {
-        setSearchError('Address search is currently unavailable. You can still pin your location on the map.');
+        setSearchError(error?.message || 'Address search is currently unavailable. You can still pin your location on the map.');
       }
     } finally {
       if (lookupId === addressLookupId.current) {
         setSearching(false);
+      }
+    }
+  }
+
+  async function lookupPincode(event) {
+    event?.preventDefault?.();
+    const validation = validateIndianPincode(pincodeQuery);
+    if (!validation.valid) {
+      setSearchError(validation.error);
+      return;
+    }
+    setLookingUpPincode(true);
+    setSearchError('');
+    const lookupId = ++addressLookupId.current;
+    try {
+      const result = await lookupIndianPincode(validation.pincode, { nominatimUrl });
+      if (lookupId !== addressLookupId.current) return;
+      setPincodeQuery(result.pincode);
+      setFlyToTarget({ lat: result.lat, lng: result.lng });
+      onChange?.(result);
+    } catch (error) {
+      if (lookupId === addressLookupId.current) {
+        setSearchError(error?.message || 'PIN code lookup failed. Try another PIN code or pin your location on the map.');
+      }
+    } finally {
+      if (lookupId === addressLookupId.current) {
+        setLookingUpPincode(false);
       }
     }
   }
@@ -325,9 +325,9 @@ export default function LocationMap(props) {
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       {selectable && (
-        <div className="border-b border-slate-100 p-3">
+        <div className="border-b border-slate-100 p-3 space-y-2">
           <div className="flex flex-col gap-2 sm:flex-row">
-            <form onSubmit={search} className="flex min-w-0 flex-1 gap-2">
+            <div role="search" className="flex min-w-0 flex-1 gap-2">
               <label htmlFor="map-search" className="sr-only">
                 Search Indian address, area, city or PIN code
               </label>
@@ -335,17 +335,24 @@ export default function LocationMap(props) {
                 id="map-search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search area, city or PIN code"
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    search();
+                  }
+                }}
+                placeholder="Search area, city or landmark"
                 className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-forest-600 focus:outline-none"
               />
               <button
-                type="submit"
+                type="button"
+                onClick={search}
                 disabled={searching}
-                className="rounded-lg bg-forest-600 px-4 text-sm font-bold text-white transition hover:bg-forest-700 disabled:opacity-60"
+                className="rounded-lg bg-forest-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-forest-700 disabled:opacity-60"
               >
                 {searching ? 'Searching…' : 'Search'}
               </button>
-            </form>
+            </div>
             <button
               type="button"
               onClick={detectLocation}
@@ -353,6 +360,35 @@ export default function LocationMap(props) {
               className="rounded-lg border border-forest-200 px-3 py-2 text-sm font-bold text-forest-700 transition hover:bg-forest-50 disabled:opacity-60"
             >
               {locating ? 'Detecting…' : 'Detect my location'}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="map-pincode" className="text-xs font-semibold text-slate-600">
+              PIN code
+            </label>
+            <input
+              id="map-pincode"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={pincodeQuery}
+              onChange={(event) => setPincodeQuery(event.target.value.replace(/\s+/g, ''))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  lookupPincode();
+                }
+              }}
+              placeholder="e.g. 560038"
+              className="w-36 rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-forest-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={lookupPincode}
+              disabled={lookingUpPincode}
+              className="rounded-lg border border-forest-200 bg-forest-50 px-3 py-1.5 text-xs font-bold text-forest-700 transition hover:bg-forest-100 disabled:opacity-60"
+            >
+              {lookingUpPincode ? 'Looking up…' : 'Lookup PIN'}
             </button>
           </div>
           {searchError && (

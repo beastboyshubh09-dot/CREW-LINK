@@ -4,7 +4,7 @@ import StatusBadge from '../../components/ui/StatusBadge';
 import { EmptyState, ErrorState, LoadingRows } from '../../components/ui/ResourceStates';
 
 export default function AdminJobs() {
-  const { data = [], isLoading, isError, refetch } = useQuery({ queryKey: ['admin-jobs'], queryFn: adminApi.jobs });
+  const { data = [], isLoading, isError, error, refetch } = useQuery({ queryKey: ['admin-jobs'], queryFn: adminApi.jobs });
   const counts = Object.entries(data.reduce((acc, job) => ({ ...acc, [job.status]: (acc[job.status] || 0) + 1 }), {}));
 
   return (
@@ -28,7 +28,7 @@ export default function AdminJobs() {
           {isLoading ? (
             <LoadingRows/>
           ) : isError ? (
-            <ErrorState onRetry={refetch}/>
+            <ErrorState error={error} title="Could not load platform jobs." onRetry={refetch}/>
           ) : data.length ? (
             <div className="overflow-x-auto rounded-xl border border-slate-100 bg-white">
               <table className="w-full min-w-[700px] text-left text-sm">

@@ -1,8 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useJsApiLoader, GoogleMap, MarkerF, DirectionsRenderer, Autocomplete } from '@react-google-maps/api';
-import { extractCoordinates, formatDistance } from '../../utils/location';
+import { extractCoordinates } from '../../utils/location';
+import { lookupIndianPincode, validateIndianPincode } from '../../utils/pincode';
 
 const LIBRARIES = ['places'];
+
+function extractGoogleAddressParts(components = []) {
+  const get = (...types) => components.find((c) => types.some((t) => c.types?.includes(t)))?.long_name || '';
+  return {
+    city: get('locality', 'administrative_area_level_2', 'sublocality_level_1'),
+    state: get('administrative_area_level_1'),
+    pincode: get('postal_code')
+  };
+}
 
 export default function GoogleMapView({
   apiKey,
@@ -22,10 +32,17 @@ export default function GoogleMapView({
 
   const [map, setMap] = useState(null);
   const [directions, setDirections] = useState(null);
+  const [pincodeQuery, setPincodeQuery] = useState(value?.pincode || '');
+  const [lookingUpPincode, setLookingUpPincode] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const autocompleteRef = useRef(null);
 
+  useEffect(() => {
+    if (value?.pincode) setPincodeQuery(value.pincode);
+  }, [value?.pincode]);
+
   const coords = extractCoordinates(value);
-  const defaultCenter = coords || { lat: 12.9716, lng: 77.5946 }; // Default Bengaluru
+  const defaultCenter = coords || { lat: 22.9734, lng: 78.6569 }; // Center of India until user selects location
 
   const onLoad = useCallback((mapInstance) => {
     setMap(mapInstance);
@@ -40,16 +57,20 @@ export default function GoogleMapView({
     if (!selectable || !event.latLng) return;
     const lat = event.latLng.lat();
     const lng = event.latLng.lng();
+    setSearchError('');
 
     // Geocode clicked location
     if (window.google?.maps?.Geocoder) {
       const geocoder = new window.google.maps.Geocoder();
       geocoder.geocode({ location: { lat, lng } }, (results, status) => {
         if (status === 'OK' && results?.[0]) {
+          const parts = extractGoogleAddressParts(results[0].address_components);
+          if (parts.pincode) setPincodeQuery(parts.pincode);
           onChange?.({
             lat,
             lng,
-            address: results[0].formatted_address
+            address: results[0].formatted_address,
+            ...parts
           });
         } else {
           onChange?.({
@@ -70,16 +91,73 @@ export default function GoogleMapView({
       if (place.geometry?.location) {
         const lat = place.geometry.location.lat();
         const lng = place.geometry.location.lng();
+        const parts = extractGoogleAddressParts(place.address_components);
+        if (parts.pincode) setPincodeQuery(parts.pincode);
+        setSearchError('');
         onChange?.({
           lat,
           lng,
-          address: place.formatted_address || place.name || ''
+          address: place.formatted_address || place.name || '',
+          ...parts
         });
         if (map) {
           map.panTo({ lat, lng });
           map.setZoom(15);
         }
       }
+    }
+  };
+
+  const lookupPincode = async (event) => {
+    event?.preventDefault?.();
+    const validation = validateIndianPincode(pincodeQuery);
+    if (!validation.valid) {
+      setSearchError(validation.error);
+      return;
+    }
+    setLookingUpPincode(true);
+    setSearchError('');
+    try {
+      let resolved = null;
+      if (window.google?.maps?.Geocoder) {
+        resolved = await new Promise((resolve) => {
+          const geocoder = new window.google.maps.Geocoder();
+          const timer = setTimeout(() => resolve(null), 6000);
+          geocoder.geocode(
+            { address: validation.pincode, componentRestrictions: { country: 'IN', postalCode: validation.pincode } },
+            (results, status) => {
+              clearTimeout(timer);
+              if (status === 'OK' && results?.[0]?.geometry?.location) {
+                const loc = results[0].geometry.location;
+                const parts = extractGoogleAddressParts(results[0].address_components);
+                resolve({
+                  lat: loc.lat(),
+                  lng: loc.lng(),
+                  address: results[0].formatted_address || validation.pincode,
+                  city: parts.city,
+                  state: parts.state,
+                  pincode: parts.pincode || validation.pincode
+                });
+              } else {
+                resolve(null);
+              }
+            }
+          );
+        });
+      }
+      if (!resolved) {
+        resolved = await lookupIndianPincode(validation.pincode);
+      }
+      setPincodeQuery(resolved.pincode || validation.pincode);
+      onChange?.(resolved);
+      if (map) {
+        map.panTo({ lat: resolved.lat, lng: resolved.lng });
+        map.setZoom(14);
+      }
+    } catch (error) {
+      setSearchError(error?.message || 'PIN code lookup failed. Try pinning your location on the map.');
+    } finally {
+      setLookingUpPincode(false);
     }
   };
 
@@ -136,7 +214,7 @@ export default function GoogleMapView({
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       {selectable && (
-        <div className="border-b border-slate-100 p-3">
+        <div className="space-y-2 border-b border-slate-100 p-3">
           <Autocomplete
             onLoad={(auto) => { autocompleteRef.current = auto; }}
             onPlaceChanged={onPlaceChanged}
@@ -148,9 +226,43 @@ export default function GoogleMapView({
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-forest-600 focus:outline-none"
             />
           </Autocomplete>
-          {coords?.address && (
-            <p className="mt-2 text-xs font-medium text-forest-700">
-              Selected: {coords.address}
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="google-map-pincode" className="text-xs font-semibold text-slate-600">
+              PIN code
+            </label>
+            <input
+              id="google-map-pincode"
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={pincodeQuery}
+              onChange={(event) => setPincodeQuery(event.target.value.replace(/\s+/g, ''))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  lookupPincode();
+                }
+              }}
+              placeholder="e.g. 560038"
+              className="w-36 rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-forest-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={lookupPincode}
+              disabled={lookingUpPincode}
+              className="rounded-lg border border-forest-200 bg-forest-50 px-3 py-1.5 text-xs font-bold text-forest-700 transition hover:bg-forest-100 disabled:opacity-60"
+            >
+              {lookingUpPincode ? 'Looking up…' : 'Lookup PIN'}
+            </button>
+          </div>
+          {searchError && (
+            <p role="status" className="text-xs text-rose-700">
+              {searchError}
+            </p>
+          )}
+          {value?.address && (
+            <p className="text-xs font-medium text-forest-700">
+              Selected: {value.address}
             </p>
           )}
         </div>

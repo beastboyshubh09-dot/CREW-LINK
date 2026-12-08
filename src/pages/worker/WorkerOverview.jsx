@@ -10,7 +10,7 @@ import { getBrowserLocation } from '../../utils/location';
 export default function WorkerOverview() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['worker-dashboard'], queryFn: workersApi.dashboard });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['worker-dashboard'], queryFn: workersApi.dashboard });
   const [online, setOnline] = useState(null);
   const [sharing, setSharing] = useState(null);
 
@@ -54,7 +54,7 @@ export default function WorkerOverview() {
   });
 
   if (isLoading) return <LoadingRows/>;
-  if (isError) return <ErrorState onRetry={refetch}/>;
+  if (isError) return <ErrorState error={error} title="Could not load worker dashboard." onRetry={refetch}/>;
 
   const isOnline = online ?? data.online;
   const isSharing = sharing ?? data.locationSharingEnabled;
@@ -242,7 +242,8 @@ export function RequestCard({ request }) {
       queryClient.invalidateQueries({ queryKey: ['worker-active-job'] });
       toast(result.decision === 'accept' ? 'Job accepted. Opening your active job.' : 'Request declined.');
       if (result.decision === 'accept') navigate('/app/worker/active');
-    }
+    },
+    onError: (mutationError) => toast(mutationError.message || 'Could not record your response.', 'error')
   });
 
   return (

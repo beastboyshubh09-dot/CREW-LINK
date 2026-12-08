@@ -14,7 +14,7 @@ export default function ActiveJob() {
   const [routeInfo, setRouteInfo] = useState(null);
   const queryClient = useQueryClient();
   const toast = useToast();
-  const { data: job, isLoading, isError, refetch } = useQuery({
+  const { data: job, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['worker-active-job'],
     queryFn: workersApi.activeJob,
     refetchInterval: 30_000
@@ -33,7 +33,7 @@ export default function ActiveJob() {
   });
 
   if (isLoading) return <LoadingRows/>;
-  if (isError) return <ErrorState onRetry={refetch}/>;
+  if (isError) return <ErrorState error={error} title="Could not load your active job." onRetry={refetch}/>;
   if (!job) return <EmptyState title="No active job" detail="When you accept an assignment, its pickup location and route will appear here."/>;
 
   const currentStatus = status || job.status;

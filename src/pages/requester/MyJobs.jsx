@@ -11,7 +11,7 @@ const dateLabel = (value) => new Date(value).toLocaleDateString('en-IN', { day: 
 export default function MyJobs() {
   const [status, setStatus] = useState('all');
   const [search, setSearch] = useState('');
-  const { data: jobs = [], isLoading, isError, refetch } = useQuery({ queryKey: ['jobs', status, search], queryFn: () => jobsApi.list({ status, search }) });
+  const { data: jobs = [], isLoading, isError, error, refetch } = useQuery({ queryKey: ['jobs', status, search], queryFn: () => jobsApi.list({ status, search }) });
 
   return (
     <div className="space-y-6">
@@ -54,7 +54,7 @@ export default function MyJobs() {
       {isLoading ? (
         <LoadingRows/>
       ) : isError ? (
-        <ErrorState onRetry={refetch}/>
+        <ErrorState error={error} title="Could not load your jobs." onRetry={refetch}/>
       ) : jobs.length ? (
         <div className="space-y-3">
           {jobs.map((job) => (

@@ -7,7 +7,7 @@ import { EmptyState, ErrorState, LoadingRows } from '../../components/ui/Resourc
 const money = (amount) => `₹${Number(amount).toLocaleString('en-IN')}`;
 
 export default function RequesterOverview() {
-  const { data: jobs = [], isLoading, isError, refetch } = useQuery({ queryKey: ['jobs'], queryFn: () => jobsApi.list() });
+  const { data: jobs = [], isLoading, isError, error, refetch } = useQuery({ queryKey: ['jobs'], queryFn: () => jobsApi.list() });
   const active = jobs.filter((job) => !['completed', 'cancelled'].includes(job.status));
 
   return (
@@ -40,7 +40,7 @@ export default function RequesterOverview() {
         {isLoading ? (
           <LoadingRows/>
         ) : isError ? (
-          <ErrorState onRetry={refetch}/>
+          <ErrorState error={error} title="Could not load your recent jobs." onRetry={refetch}/>
         ) : jobs.length ? (
           <div className="overflow-hidden rounded-xl border border-slate-100 bg-white">
             {jobs.slice(0, 3).map((job) => (

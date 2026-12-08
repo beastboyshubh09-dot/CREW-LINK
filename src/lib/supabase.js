@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
-import { getSupabaseConfigError } from '../api/authConfig';
+import { getSupabaseConfigError } from '../api/authConfig.js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+const env = import.meta.env || {};
+const supabaseUrl = env.VITE_SUPABASE_URL || '';
+const supabaseAnonKey = env.VITE_SUPABASE_ANON_KEY || '';
 
-export const supabaseConfigurationError = getSupabaseConfigError(import.meta.env);
+export const supabaseConfigurationError = getSupabaseConfigError(env);
 export const isSupabaseConfigured = !supabaseConfigurationError;
 
 export const supabase = isSupabaseConfigured
