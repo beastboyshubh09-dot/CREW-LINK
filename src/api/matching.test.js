@@ -4,8 +4,9 @@ import fs from 'node:fs';
 
 const migration = fs.readFileSync('supabase/migrations/20261208090000_job_invitation_pipeline.sql', 'utf8');
 
-test('worker eligibility uses consent, approval, skill, date availability, and geography radius', () => {
-  assert.match(migration, /wp\.verification_status = 'approved'/);
+test('worker eligibility uses consent, skills, date availability, and geography radius without requiring admin approval', () => {
+  assert.doesNotMatch(migration, /wp\.verification_status\s*=\s*'approved'/);
+  assert.doesNotMatch(migration, /not approved to accept jobs/);
   assert.match(migration, /wp\.availability_status = 'available'/);
   assert.match(migration, /wp\.location_sharing_enabled = true/);
   assert.match(migration, /ST_MakePoint\(p_lng::double precision, p_lat::double precision\)/);
@@ -23,7 +24,7 @@ test('dispatch creates expiring, deduplicated invitations and worker notificatio
   assert.match(migration, /INSERT INTO public\.notifications/);
   assert.match(migration, /'job_invitation'/);
   assert.match(migration, /AND ji\.expires_at > now\(\)/);
-  assert.match(migration, /v_job\.customer_id IS DISTINCT FROM \(SELECT auth\.uid\(\)\)/);
+  assert.match(migration, /v_customer_id IS DISTINCT FROM \(SELECT auth\.uid\(\)\)/);
 });
 
 test('acceptance creates an assignment and updates job crew state; responses are worker-scoped', () => {

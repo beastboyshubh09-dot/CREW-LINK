@@ -13,7 +13,8 @@ function createClient({ workerProfile = { user_id: WORKER_ID }, invitations = { 
       calls.push(call);
       const query = {
         select(columns) { call.selected = columns; return query; },
-        eq(column, value) { call.filters.push([column, value]); return query; },
+        eq(column, value) { call.filters.push(['eq', column, value]); return query; },
+        gt(column, value) { call.filters.push(['gt', column, value]); return query; },
         order(column, options) { call.order = [column, options]; return query; },
         async maybeSingle() { return { data: workerProfile, error: null }; },
         then(resolve, reject) {
@@ -26,17 +27,18 @@ function createClient({ workerProfile = { user_id: WORKER_ID }, invitations = { 
   return { client, calls };
 }
 
-test('workersApi.requests works as a detached query function without dashboard data', async () => {
-  const { client, calls } = createClient();
+test('workersApi.requests works for a pending worker as a detached query function without dashboard data', async () => {
+  const { client, calls } = createClient({ workerProfile: { user_id: WORKER_ID, verification_status: 'pending' } });
   const api = createWorkersApi(() => client);
   api.dashboard = () => { throw new Error('dashboard data is unavailable'); };
 
   const queryFn = api.requests;
   assert.deepEqual(await queryFn(), []);
   assert.deepEqual(calls.map(({ table }) => table), ['worker_profiles', 'job_invitations']);
-  assert.deepEqual(calls[0].filters, [['user_id', WORKER_ID]]);
-  assert.deepEqual(calls[1].filters.slice(0, 2), [['worker_id', WORKER_ID], ['status', 'pending']]);
-  assert.deepEqual(calls[1].filters[2], ['gt', 'expires_at', calls[1].filters[2][2]]);
+  assert.deepEqual(calls[0].filters, [['eq', 'user_id', WORKER_ID]]);
+  assert.deepEqual(calls[1].filters.slice(0, 2), [['eq', 'worker_id', WORKER_ID], ['eq', 'status', 'pending']]);
+  assert.equal(calls[1].filters[2][0], 'gt');
+  assert.equal(calls[1].filters[2][1], 'expires_at');
   assert.ok(Number.isFinite(Date.parse(calls[1].filters[2][2])));
 });
 

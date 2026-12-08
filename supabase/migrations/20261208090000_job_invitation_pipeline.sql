@@ -82,8 +82,7 @@ BEGIN
         wp.is_crew_leader
       FROM public.worker_profiles wp
       JOIN public.profiles p ON p.id = wp.user_id
-      WHERE wp.verification_status = 'approved'::public.verification_status
-        AND wp.availability_status = 'available'::public.availability_status
+      WHERE wp.availability_status = 'available'::public.availability_status
         AND wp.location_sharing_enabled = true
         AND wp.location IS NOT NULL
         AND %1$I.ST_DWithin(wp.location, center_point, p_radius_km * 1000.0)
@@ -191,8 +190,7 @@ BEGIN
           wp.user_id AS worker_id,
           ROUND((%1$I.ST_Distance(wp.location, v_center) / 1000.0)::numeric, 2) AS distance_km
         FROM public.worker_profiles wp
-        WHERE wp.verification_status = 'approved'::public.verification_status
-          AND wp.availability_status = 'available'::public.availability_status
+        WHERE wp.availability_status = 'available'::public.availability_status
           AND wp.location_sharing_enabled = true
           AND wp.location IS NOT NULL
           AND %1$I.ST_DWithin(wp.location, v_center, COALESCE(v_job.search_radius_km, 15) * 1000.0)
@@ -369,14 +367,6 @@ BEGIN
         responded_at = now()
     WHERE id = p_invitation_id;
     RETURN jsonb_build_object('success', false, 'decision', 'expired', 'message', 'This job no longer has open worker positions.');
-  END IF;
-
-  IF NOT EXISTS (
-    SELECT 1 FROM public.worker_profiles wp
-    WHERE wp.user_id = v_invitation.worker_id
-      AND wp.verification_status = 'approved'::public.verification_status
-  ) THEN
-    RAISE EXCEPTION 'Your worker profile is not approved to accept jobs';
   END IF;
 
   SELECT count(*) INTO v_assigned_count
