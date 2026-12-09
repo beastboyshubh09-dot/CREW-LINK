@@ -2,15 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { workersApi } from '../../api/workers';
+import { AvailableJobCard } from './AvailableJobs';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { ErrorState, LoadingRows } from '../../components/ui/ResourceStates';
 import { useToast } from '../../context/ToastContext';
+import { useAuth } from '../../context/AuthContext';
 import { getBrowserLocation } from '../../utils/location';
 
 export default function WorkerOverview() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const toast = useToast();
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ['worker-dashboard'], queryFn: workersApi.dashboard });
+  const availableJobs = useQuery({
+    queryKey: ['worker-available-jobs', user?.id],
+    queryFn: workersApi.availableJobs,
+    enabled: Boolean(user?.id)
+  });
   const [online, setOnline] = useState(null);
   const [sharing, setSharing] = useState(null);
 
@@ -97,6 +105,23 @@ export default function WorkerOverview() {
         <Metric title="This week" value={`₹${data.earningsWeek.toLocaleString('en-IN')}`} note={`${data.jobsThisWeek} jobs completed`}/>
         <Metric title="Your rating" value={`★ ${data.rating}`} note="From verified requesters"/>
       </div>
+
+      <section>
+        <div className="mb-4 flex items-end justify-between">
+          <div>
+            <h2 className="font-display text-xl font-extrabold">Available jobs</h2>
+            <p className="mt-1 text-sm text-slate-500">Browse customer-posted work, regardless of verification status.</p>
+          </div>
+          <Link to="/app/worker/jobs" className="text-sm font-bold text-forest-700">All jobs →</Link>
+        </div>
+        {availableJobs.isLoading ? <LoadingRows/> : availableJobs.isError ? <ErrorState error={availableJobs.error} title="Could not load available jobs." onRetry={availableJobs.refetch}/> : availableJobs.data.length ? (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {availableJobs.data.slice(0, 2).map((job) => <AvailableJobCard key={job.id} job={job}/>)}
+          </div>
+        ) : (
+          <div className="rounded-xl bg-white p-8 text-center text-sm text-slate-500">No customer jobs are open right now.</div>
+        )}
+      </section>
 
       <section>
         <div className="mb-4 flex items-end justify-between">

@@ -179,6 +179,8 @@ test('jobsApi.create builds valid Postgres payload, preserves local time, links 
     duration: 3,
     date: '2026-12-20T14:30',
     location: { lat: 12.9797342, lng: 77.6416716, address: 'Indiranagar, Bengaluru, Karnataka, 560038' },
+    city: 'Bengaluru',
+    state: 'Karnataka',
     search_radius_km: 5,
     worker_ids: [WORKER_ID]
   });
@@ -186,8 +188,13 @@ test('jobsApi.create builds valid Postgres payload, preserves local time, links 
   const insertCall = calls.find((c) => c.table === 'jobs' && c.action === 'insert');
   assert.equal(insertCall.payload.customer_id, CUSTOMER_ID);
   assert.equal(insertCall.payload.category_id, CATEGORY_ID);
+  assert.equal(insertCall.payload.category_name, 'Home shifting');
   assert.equal(insertCall.payload.scheduled_date, '2026-12-20');
   assert.equal(insertCall.payload.scheduled_time, '14:30:00');
+  assert.equal(insertCall.payload.location_area, 'Bengaluru, Karnataka');
+  assert.equal(insertCall.payload.status, 'pending_crew');
+  assert.equal(insertCall.payload.location_lat, 12.979734);
+  assert.equal(insertCall.payload.location_lng, 77.641672);
   assert.equal(insertCall.payload.estimated_total, 1800);
   assert.equal(insertCall.payload.location_geom, 'SRID=4326;POINT(77.641672 12.979734)');
   assert.deepEqual(rpcCalls, [

@@ -7,7 +7,7 @@ import useLiveEvents from '../../hooks/useLiveEvents';
 
 const navigation = {
   requester: [['Overview', '/app/requester'], ['My jobs', '/app/requester/jobs'], ['Post a job', '/app/requester/post']],
-  worker: [['Overview', '/app/worker'], ['Requests', '/app/worker/requests'], ['Active job', '/app/worker/active'], ['Earnings', '/app/worker/earnings'], ['Profile', '/app/worker/profile']],
+  worker: [['Overview', '/app/worker'], ['Available jobs', '/app/worker/jobs'], ['Requests', '/app/worker/requests'], ['Active job', '/app/worker/active'], ['Earnings', '/app/worker/earnings'], ['Profile', '/app/worker/profile']],
   admin: [['Overview', '/app/admin'], ['Verifications', '/app/admin/verifications'], ['People', '/app/admin/people'], ['Jobs', '/app/admin/jobs']]
 };
 

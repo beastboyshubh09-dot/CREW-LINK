@@ -186,3 +186,5 @@ Customer or worker dispute submissions.
    Transactional crew assignment with row-level locks on `jobs`. Automatically updates job status to `partially_allocated` or `crew_ready` and dispatches in-app notifications.
 4. **`public.is_admin()`**:
    Security definer helper checking whether the caller has the admin role in `public.profiles`.
+5. **`public.get_available_jobs(p_job_id)`**:
+   Returns open customer jobs to authenticated users whose `profiles.role` is `worker`, regardless of verification status. It includes only browse-safe job fields; exact location and customer contact information are not returned. Discovery is independent of `job_invitations`. Eligible jobs have `pending_crew` or `partially_allocated` status, at least one open position (computed from non-cancelled assignments), and a scheduled date/time in the future (Asia/Kolkata, matching the app's India-local booking flow). Only approved workers receive invitations or can accept work; browsing does not require approval. RLS remains enabled.

@@ -204,6 +204,10 @@ export function createJobsApi(getClient = getSupabaseClient) {
     const totalEstimate = workersNeeded * durationHours * ratePerWorkerHour;
     const roundedLat = Number(coords.lat.toFixed(6));
     const roundedLng = Number(coords.lng.toFixed(6));
+    const locationArea = [payload.city, payload.state]
+      .map((part) => String(part || '').trim())
+      .filter(Boolean)
+      .join(', ');
 
     const insertRow = {
       customer_id: authData.user.id,
@@ -215,6 +219,7 @@ export function createJobsApi(getClient = getSupabaseClient) {
       duration_hours: durationHours,
       scheduled_date: scheduledDate,
       scheduled_time: scheduledTime,
+      location_area: locationArea || null,
       location_lat: roundedLat,
       location_lng: roundedLng,
       location_address: address,

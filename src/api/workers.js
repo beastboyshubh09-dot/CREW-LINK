@@ -96,6 +96,24 @@ function assignmentStatusToUi(status) {
   }[status] || status;
 }
 
+function mapAvailableJob(job) {
+  return {
+    id: job.id,
+    jobCode: job.job_code,
+    category: job.category_name,
+    title: job.title,
+    description: job.description,
+    locationArea: job.location_area,
+    workersNeeded: job.workers_needed,
+    workersAllocated: job.workers_allocated,
+    openPositions: job.open_positions,
+    durationHours: job.duration_hours,
+    scheduledAt: `${job.scheduled_date}T${job.scheduled_time}`,
+    estimatedPay: Number(job.estimated_pay),
+    status: job.status
+  };
+}
+
 function mapInvitation(invitation) {
   return {
     id: invitation.id,
@@ -111,6 +129,28 @@ function mapInvitation(invitation) {
 
 export function createWorkersApi(getClient = getSupabaseClient) {
   return {
+  async availableJobs() {
+    const client = getClient();
+    await getWorkerId(client);
+    const { data, error } = await client.rpc('get_available_jobs', { p_job_id: null });
+    if (error) {
+      logDevError('workers.availableJobs', error);
+      throw new Error(formatApiError(error, 'Could not load available jobs.'));
+    }
+    return (data || []).map(mapAvailableJob);
+  },
+
+  async availableJob(jobId) {
+    const client = getClient();
+    await getWorkerId(client);
+    const { data, error } = await client.rpc('get_available_jobs', { p_job_id: jobId });
+    if (error) {
+      logDevError('workers.availableJob', error);
+      throw new Error(formatApiError(error, 'Could not load job details.'));
+    }
+    return data?.[0] ? mapAvailableJob(data[0]) : null;
+  },
+
   async dashboard() {
     const client = getClient();
     const workerId = await getWorkerId(client);

@@ -83,6 +83,8 @@ BEGIN
       FROM public.worker_profiles wp
       JOIN public.profiles p ON p.id = wp.user_id
       WHERE wp.availability_status = 'available'::public.availability_status
+        AND wp.verification_status = 'approved'::public.verification_status
+        AND p.role = 'worker'::public.user_role
         AND wp.location_sharing_enabled = true
         AND wp.location IS NOT NULL
         AND %1$I.ST_DWithin(wp.location, center_point, p_radius_km * 1000.0)
@@ -148,6 +150,15 @@ BEGIN
         RETURN jsonb_build_object('job_id', p_job_id, 'invited_count', 0, 'remaining_slots', 0);
       END IF;
 
+      IF (v_job.scheduled_date + v_job.scheduled_time) <= (now() AT TIME ZONE 'Asia/Kolkata') THEN
+        RETURN jsonb_build_object(
+          'job_id', p_job_id,
+          'invited_count', 0,
+          'remaining_slots', 0,
+          'reason', 'job_expired'
+        );
+      END IF;
+
       SELECT count(*) INTO v_assigned_count
       FROM public.job_assignments ja
       WHERE ja.job_id = p_job_id
@@ -190,7 +201,10 @@ BEGIN
           wp.user_id AS worker_id,
           ROUND((%1$I.ST_Distance(wp.location, v_center) / 1000.0)::numeric, 2) AS distance_km
         FROM public.worker_profiles wp
+        JOIN public.profiles p ON p.id = wp.user_id
         WHERE wp.availability_status = 'available'::public.availability_status
+          AND wp.verification_status = 'approved'::public.verification_status
+          AND p.role = 'worker'::public.user_role
           AND wp.location_sharing_enabled = true
           AND wp.location IS NOT NULL
           AND %1$I.ST_DWithin(wp.location, v_center, COALESCE(v_job.search_radius_km, 15) * 1000.0)
@@ -317,7 +331,7 @@ DECLARE
   v_job public.jobs%ROWTYPE;
   v_assigned_count INT;
 BEGIN
-  IF p_decision NOT IN ('accept', 'decline') THEN
+  IF p_decision IS NULL OR p_decision NOT IN ('accept', 'decline') THEN
     RAISE EXCEPTION 'Decision must be accept or decline';
   END IF;
 
@@ -356,6 +370,30 @@ BEGIN
     WHERE id = p_invitation_id;
     PERFORM public.dispatch_job_invitations_internal(v_invitation.job_id);
     RETURN jsonb_build_object('success', true, 'decision', 'decline', 'job_id', v_invitation.job_id);
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM public.worker_profiles wp
+    JOIN public.profiles p ON p.id = wp.user_id
+    WHERE wp.user_id = v_invitation.worker_id
+      AND p.role = 'worker'::public.user_role
+      AND wp.verification_status = 'approved'::public.verification_status
+  ) THEN
+    RAISE EXCEPTION 'Only approved workers can accept job invitations'
+      USING ERRCODE = '42501';
+  END IF;
+
+  IF (v_job.scheduled_date + v_job.scheduled_time) <= (now() AT TIME ZONE 'Asia/Kolkata') THEN
+    UPDATE public.job_invitations
+    SET status = 'expired'::public.invitation_status,
+        responded_at = now()
+    WHERE id = p_invitation_id;
+    RETURN jsonb_build_object(
+      'success', false,
+      'decision', 'expired',
+      'message', 'This job has already started or passed.'
+    );
   END IF;
 
   IF v_job.status NOT IN (
